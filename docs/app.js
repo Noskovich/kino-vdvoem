@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
 import {demo} from "./demo.js";
-import {connect} from "./online.js?v=2";
+import {connect} from "./online.js?v=3";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -116,8 +116,15 @@ function field(label,name,attributes=""){
   return `<label>${label}<input name="${name}" ${attributes}></label>`;
 }
 function filmForm(film){
+  const importField=!film&&api.lookupFilm?`<fieldset class="form film-placement">
+    <legend>Импорт с Кинопоиска</legend>
+    ${field("Ссылка на Кинопоиск","kinopoisk_url",'type="text" inputmode="url" maxlength="400" placeholder="https://www.kinopoisk.ru/film/…"')}
+    <div class="actions"><button type="button" class="secondary" data-action="lookup-film">Подставить данные</button></div>
+    <p class="small" role="status" id="lookup-status"></p>
+    <img id="lookup-poster" class="lookup-poster" alt="Предпросмотр постера" referrerpolicy="no-referrer" hidden>
+  </fieldset>`:"";
   show(film?"Изменить фильм":"Добавить фильм",form("save-film",
-    `<input type="hidden" name="id" value="${esc(film?.id)}">`+
+    importField+`<input type="hidden" name="id" value="${esc(film?.id)}">`+
     field("Название","title",`required maxlength="150" value="${esc(film?.title)}"`)+
     field("Год","year",`type="number" min="1888" max="2200" value="${esc(film?.year)}"`)+
     field("Жанр","genre",`maxlength="60" value="${esc(film?.genre)}"`)+
@@ -243,6 +250,42 @@ async function checkForComments(){
 }
 const actions={
   profile:()=>profile(),
+  "lookup-film":async()=>{
+    const form=dialog.querySelector('[data-form="save-film"]');
+    const status=form.querySelector("#lookup-status");
+    const link=form.elements.kinopoisk_url;
+    let url;
+    try{url=new URL(link.value.trim());}catch{}
+    const id=url?.pathname.match(/^\/(?:film|series)\/([1-9]\d{0,9})(?:\/|$)/)?.[1];
+    if(!id||url.protocol!=="https:"||!["www.kinopoisk.ru","kinopoisk.ru"].includes(url.hostname)){
+      status.textContent="Вставьте полную ссылку на фильм или сериал с Кинопоиска.";
+      return;
+    }
+    const button=form.querySelector('[data-action="lookup-film"]');
+    const save=form.querySelector('button[type="submit"]');
+    const preview=form.querySelector("#lookup-poster");
+    const initial=new FormData(form);
+    button.disabled=save.disabled=true;
+    preview.hidden=true;
+    status.textContent="Загружаем данные…";
+    try{
+      const movie=await api.lookupFilm(id);
+      if(!form.isConnected||!dialog.open||link.value!==initial.get("kinopoisk_url")) return;
+      for(const field of ["title","year","genre","image"]){
+        if(form.elements[field].value===initial.get(field)&&movie[field]) form.elements[field].value=movie[field];
+      }
+      if(movie.image&&form.elements.image.value===movie.image){
+        preview.onerror=()=>{preview.hidden=true;status.textContent="Данные загружены, но постер не открылся. Можно указать другую ссылку.";};
+        preview.src=movie.image;
+        preview.hidden=false;
+      }
+      status.textContent=movie.image?"Проверьте данные и нажмите «Сохранить».":"Данные загружены. Постер можно добавить вручную.";
+    }catch(error){status.textContent=error.message;}
+    finally{
+      if(status.textContent==="Загружаем данные…") status.textContent="";
+      button.disabled=save.disabled=false;
+    }
+  },
   notifications:()=>show("Уведомления",`<div id="notification-list">${notificationItems()}</div>`),
   signup:()=>profile(true),
   close:()=>dialog.close(),

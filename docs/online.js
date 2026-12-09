@@ -25,6 +25,16 @@ export async function connect(url,key) {
       ]);
       return {space:unwrap(space),groups:unwrap(groups),members:unwrap(members),films:unwrap(films)};
     },
+    lookupFilm:async id=>{
+      const result=await client.functions.invoke("kinopoisk",{body:{id}});
+      if(!result.error) return result.data;
+      const response=result.error.context;
+      let message;
+      if(response instanceof Response){
+        try{message=(await response.json()).error;}catch{}
+      }
+      throw new Error(typeof message==="string"&&message||"Автозаполнение недоступно. Фильм можно добавить вручную.");
+    },
     addGroup:async(space_id,name)=>unwrap(await client.from("collections").insert({space_id,name})),
     saveFilm:async(space_id,film,id)=>unwrap(await (id?client.from("films").update(film).eq("id",id).eq("space_id",space_id):client.from("films").insert({...film,space_id}))),
     rate:async(space_id,film_id,user_id,score)=>unwrap(await (score?client.from("ratings").upsert({space_id,film_id,user_id,score}):client.from("ratings").delete().eq("film_id",film_id).eq("user_id",user_id).eq("space_id",space_id))),
