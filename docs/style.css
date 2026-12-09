@@ -8,7 +8,7 @@
   --accent: #a9fff1;
   --glass: linear-gradient(155deg,#e1f4ff15,#8d9fbd08 66%,#89cde110),#141a23b8;
   --heading-font: "Cormorant Garamond", Georgia, serif;
-  --reading-font: "Source Serif 4", Georgia, serif;
+  --reading-font: "Montserrat", system-ui, sans-serif;
   font-family: Manrope, system-ui, sans-serif;
 }
 * { box-sizing: border-box }
