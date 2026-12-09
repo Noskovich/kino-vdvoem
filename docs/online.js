@@ -36,6 +36,7 @@ export async function connect(url,key) {
       throw new Error(typeof message==="string"&&message||"Автозаполнение недоступно. Фильм можно добавить вручную.");
     },
     addGroup:async(space_id,name)=>unwrap(await client.from("collections").insert({space_id,name})),
+    deleteGroup:async(spaceId,id)=>unwrap(await client.from("collections").delete().eq("id",id).eq("space_id",spaceId)),
     saveFilm:async(space_id,film,id)=>unwrap(await (id?client.from("films").update(film).eq("id",id).eq("space_id",space_id):client.from("films").insert({...film,space_id}))),
     rate:async(space_id,film_id,user_id,score)=>unwrap(await (score?client.from("ratings").upsert({space_id,film_id,user_id,score}):client.from("ratings").delete().eq("film_id",film_id).eq("user_id",user_id).eq("space_id",space_id))),
     comment:async(space_id,film_id,user_id,body)=>unwrap(await client.from("comments").insert({space_id,film_id,user_id,body}))

@@ -30,7 +30,7 @@ create table public.films (
   image text not null default '' check (char_length(image) <= 1500 and (image = '' or image like 'https://%')),
   created_at timestamptz not null default now(),
   unique (id, space_id),
-  foreign key (group_id, space_id) references public.collections(id, space_id)
+  foreign key (group_id, space_id) references public.collections(id, space_id) on delete set null (group_id)
 );
 create table public.ratings (
   film_id uuid not null,
@@ -115,6 +115,7 @@ alter table public.comments enable row level security;
 revoke all on public.spaces, public.members, public.collections, public.films, public.ratings, public.comments from public, anon, authenticated;
 grant select on public.spaces, public.members, public.collections, public.films, public.ratings, public.comments to authenticated;
 grant insert on public.collections, public.films, public.ratings, public.comments to authenticated;
+grant delete on public.collections to authenticated;
 grant update (title, year, genre, image, group_id) on public.films to authenticated;
 grant update, delete on public.ratings to authenticated;
 revoke all on function public.is_cinema_member(uuid), public.create_cinema(text), public.join_cinema(text,text) from public, anon, authenticated;
@@ -124,6 +125,7 @@ create policy space_read on public.spaces for select to authenticated using (pub
 create policy member_read on public.members for select to authenticated using (public.is_cinema_member(space_id));
 create policy collection_read on public.collections for select to authenticated using (public.is_cinema_member(space_id));
 create policy collection_add on public.collections for insert to authenticated with check (public.is_cinema_member(space_id));
+create policy collection_delete on public.collections for delete to authenticated using (public.is_cinema_member(space_id));
 create policy film_read on public.films for select to authenticated using (public.is_cinema_member(space_id));
 create policy film_add on public.films for insert to authenticated with check (public.is_cinema_member(space_id));
 create policy film_edit on public.films for update to authenticated using (public.is_cinema_member(space_id)) with check (public.is_cinema_member(space_id));

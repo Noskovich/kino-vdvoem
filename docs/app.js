@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
-import {demo} from "./demo.js";
-import {connect} from "./online.js?v=3";
+import {demo} from "./demo.js?v=2";
+import {connect} from "./online.js?v=4";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -80,13 +80,15 @@ function commentBadge(film){
   return `<span class="comment-badge ${unread?"has-unread":""}" aria-label="${label}" title="${label}">${commentIcon}<span aria-hidden="true">${count}</span></span>`;
 }
 function render(){
+  if(group&&!data?.groups.some(item=>item.id===group)) group="";
   const member=data?.members.find(item=>item.user_id===user?.id);
   $("#account").innerHTML=member?`<button class="profile" data-action="profile">${avatar(member,data.members.indexOf(member))}${esc(member.name)} <span class="ui-icon icon-chevron" aria-hidden="true"></span></button>`:
     `<button class="secondary" data-action="profile">${user?"Настроить фильмотеку":"Войти"}</button>`;
   $("#mode").textContent=online?"Общая фильмотека":"Демо · данные в этом браузере";
   $("#groups").innerHTML=data?[[ "", "Все фильмы" ],...data.groups.map(item=>[item.id,item.name])].map(([id,name])=>
     `<button class="tab ${group===id?"active":""}" data-action="filter" data-id="${esc(id)}" aria-pressed="${group===id}">${esc(name)}</button>`).join("")+
-    '<button class="tab" data-action="group"><span class="ui-icon icon-plus" aria-hidden="true"></span>Подборка</button>':"";
+    '<button class="tab" data-action="group"><span class="ui-icon icon-plus" aria-hidden="true"></span>Подборка</button>'+
+    (group?'<button class="tab collection-remove" data-action="delete-group">Удалить подборку</button>':""):"";
   renderNotifications();
   renderFilms();
 }
@@ -291,6 +293,11 @@ const actions={
   close:()=>dialog.close(),
   add:()=>data?filmForm():profile(),
   group:()=>show("Новая подборка",form("group",field("Название","name","required maxlength=60"),"Создать подборку")),
+  "delete-group":()=>{
+    const collection=data.groups.find(item=>item.id===group);
+    if(!collection) return;
+    show(`Удалить «${collection.name}»?`,`<p class="small">Фильмы останутся в разделе «Все фильмы», а их оценки и комментарии сохранятся.</p><div class="dialog-section">${form("delete-group",`<input type="hidden" name="id" value="${esc(collection.id)}">`,"Удалить подборку")}</div>`);
+  },
   filter:id=>{group=id;render();},
   film:filmDetails,
   edit:id=>filmForm(data.films.find(item=>item.id===id)),
@@ -342,6 +349,16 @@ const submit={
     if(data.groups.some(item=>item.name.toLocaleLowerCase("ru")===name.toLocaleLowerCase("ru"))) throw new Error("Такая подборка уже есть.");
     await api.addGroup(data.space.id,name);
     return {groupName:name};
+  },
+  "delete-group":async fields=>{
+    try{await api.deleteGroup(data.space.id,value(fields,"id"));}
+    catch(error){
+      if(error.message.includes("permission denied for table collections")){
+        throw new Error("Удаление ещё не подключено в Supabase.");
+      }
+      throw error;
+    }
+    return {message:"Подборка удалена"};
   },
   rate:async fields=>{
     const id=value(fields,"id");

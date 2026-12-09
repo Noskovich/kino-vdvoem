@@ -26,6 +26,10 @@ export const demo = {
   selectUser(id){localStorage.setItem("kino-profile",id)},
   load:async()=>({...read(),space:{id:"demo"}}),
   addGroup:async(_,name)=>write(data=>data.groups.push({id:crypto.randomUUID(),name})),
+  deleteGroup:async(_,id)=>write(data=>{
+    data.groups=data.groups.filter(item=>item.id!==id);
+    data.films.forEach(film=>{if(film.group_id===id) film.group_id=null;});
+  }),
   saveFilm:async(_,film,id)=>write(data=>{
     if(id) Object.assign(data.films.find(movie=>movie.id===id),film);
     else data.films.unshift({...film,id:crypto.randomUUID(),ratings:[],comments:[]});

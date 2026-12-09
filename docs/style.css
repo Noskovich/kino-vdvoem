@@ -185,3 +185,6 @@ textarea { resize: vertical; min-height: 76px }
 
 .lookup-poster { display: block; width: 82px; height: auto; border: 1px solid var(--line); border-radius: 8px }
 .lookup-poster[hidden], #lookup-status:empty { display: none }
+
+.collection-remove { color: #ffbeca }
+.collection-remove:hover { border-color: #ffbeca80 }
