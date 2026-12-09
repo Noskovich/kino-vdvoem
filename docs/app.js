@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
-import {demo} from "./demo.js?v=8";
-import {connect} from "./online.js?v=9";
+import {demo} from "./demo.js?v=9";
+import {connect} from "./online.js?v=10";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -81,40 +81,41 @@ function commentBadge(film){
   const label=`Комментарии: ${count}${unread?`, новых: ${unread}`:""}`;
   return `<span class="comment-badge ${unread?"has-unread":""}" aria-label="${label}" title="${label}">${commentIcon}<span aria-hidden="true">${count}</span></span>`;
 }
+const watchedFilter="watched-status";
+function watchedCollection(){
+  return data?.groups.find(item=>item.name.trim().toLocaleLowerCase("ru")==="посмотрели");
+}
 function render(){
-  if(group&&!data?.groups.some(item=>item.id===group)) group="";
+  const watchedId=watchedCollection()?.id??watchedFilter;
+  const needsWatchedFilter=watchedId===watchedFilter&&data?.films.some(isWatched);
+  if(group===watchedFilter&&!needsWatchedFilter) group=watchedCollection()?.id??"";
+  if(group!==watchedFilter&&group&&!data?.groups.some(item=>item.id===group)) group="";
+  const filters=data?.groups.map(item=>[item.id,item.name])??[];
+  if(needsWatchedFilter) filters.push([watchedFilter,"Посмотрели"]);
   const member=data?.members.find(item=>item.user_id===user?.id);
   $("#account").innerHTML=member?`<button class="profile" data-action="profile">${avatar(member,data.members.indexOf(member))}${esc(member.name)} <span class="ui-icon icon-chevron" aria-hidden="true"></span></button>`:
     `<button class="secondary" data-action="profile">${user?"Настроить фильмотеку":"Войти"}</button>`;
   $("#mode").textContent=online?"Общая фильмотека":"Демо · данные в этом браузере";
-  $("#groups").innerHTML=data?[[ "", "Все фильмы" ],...data.groups.map(item=>[item.id,item.name])].map(([id,name])=>
+  $("#groups").innerHTML=data?[[ "", "Все фильмы" ],...filters].map(([id,name])=>
     `<button class="tab ${group===id?"active":""}" data-action="filter" data-id="${esc(id)}" aria-pressed="${group===id}">${esc(name)}</button>`).join("")+
     '<button class="tab" data-action="group"><span class="ui-icon icon-plus" aria-hidden="true"></span>Подборка</button>'+
-    (group?'<button class="tab collection-remove" data-action="delete-group">Удалить подборку</button>':""):"";
+    (group&&group!==watchedFilter?'<button class="tab collection-remove" data-action="delete-group">Удалить подборку</button>':""):"";
   renderNotifications();
   renderFilms();
 }
 function isWatched(film){
-  return film.watched??(groupName(film.group_id)==="Посмотрели");
-}
-function interestedMembers(film){
-  return data.members.filter(member=>film.voters?.includes(member.user_id));
-}
-function interestLabel(film){
-  if(!data.interestEnabled) return "";
-  const members=interestedMembers(film);
-  if(!members.length) return "";
-  return `<span class="watch-label interest-label">${members.length===2?"Хотят оба":`Хочет: ${esc(members[0].name)}`}</span>`;
+  return film.watched??(Boolean(film.group_id)&&film.group_id===watchedCollection()?.id);
 }
 function renderFilms(){
   const q=$("#query").value.trim().toLocaleLowerCase("ru");
-  const films=data?.films.filter(film=>(!group||film.group_id===group)&&[film.title,film.genre,film.year].some(value=>String(value??"").toLocaleLowerCase("ru").includes(q)))||[];
+  const showWatched=group===(watchedCollection()?.id??watchedFilter);
+  const films=data?.films.filter(film=>(!group||film.group_id===group||(showWatched&&isWatched(film)))&&[film.title,film.genre,film.year].some(value=>String(value??"").toLocaleLowerCase("ru").includes(q)))||[];
   $("#count").textContent=data?`${films.length} ${plural(films.length,"фильм","фильма","фильмов")} · ${data.groups.length} ${plural(data.groups.length,"подборка","подборки","подборок")}`:"";
   $("#films").innerHTML=films.map(film=>{
     const name=groupName(film.group_id);
     const details=[film.year,film.genre].filter(Boolean).join(" · ");
     const image=film.image&&(/^[a-z]+\.jpg$/.test(film.image)||/^https:\/\//.test(film.image))?film.image:"";
-    return `<button class="card" data-action="film" data-id="${esc(film.id)}"><span class="poster"><span aria-hidden="true">${esc(film.title.slice(0,1).toUpperCase())}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}${name?`<span class="pill">${esc(name)}</span>`:""}${commentBadge(film)}</span><span class="card-body"><span class="card-title">${esc(film.title)}</span><span class="meta">${esc(details)||" "}</span><span class="watch-label ${isWatched(film)?"watched":""}">${isWatched(film)?"Просмотрено":"Не просмотрено"}</span>${interestLabel(film)}<span class="scores">${data.members.map((member,i)=>{const score=film.ratings.find(rating=>rating.user_id===member.user_id)?.score;return `<span class="score" title="${esc(member.name)}" aria-label="${esc(member.name)}: ${score??"без оценки"}">${avatar(member,i)} ${score??"—"}</span>`;}).join("")}</span></span></button>`;
+    return `<button class="card" data-action="film" data-id="${esc(film.id)}"><span class="poster"><span aria-hidden="true">${esc(film.title.slice(0,1).toUpperCase())}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}${name?`<span class="pill">${esc(name)}</span>`:""}${commentBadge(film)}</span><span class="card-body"><span class="card-title">${esc(film.title)}</span><span class="meta">${esc(details)||" "}</span><span class="watch-label ${isWatched(film)?"watched":""}">${isWatched(film)?"Просмотрено":"Не просмотрено"}</span><span class="scores">${data.members.map((member,i)=>{const score=film.ratings.find(rating=>rating.user_id===member.user_id)?.score;return `<span class="score" title="${esc(member.name)}" aria-label="${esc(member.name)}: ${score??"без оценки"}">${avatar(member,i)} ${score??"—"}</span>`;}).join("")}</span></span></button>`;
   }).join("")||`<div class="empty">${!data?"Войдите, чтобы создать фильмотеку или присоединиться по приглашению.":q?"По вашему запросу ничего не нашлось.":"В этой подборке пока нет фильмов."}</div>`;
 }
 $("#films").addEventListener("error",event=>{if(event.target.tagName==="IMG")event.target.remove();},true);
@@ -274,7 +275,6 @@ function commentsMarkup(film){
 function filmPlacement(film){
   return `<fieldset class="form film-placement">
     <legend>Просмотр и подборка</legend>
-    ${interestSection(film)}
     <div class="actions" role="group" aria-label="Статус просмотра">
       <button type="button" class="tab" data-watched="true" aria-pressed="${isWatched(film)}">Просмотрено</button>
       <button type="button" class="tab" data-watched="false" aria-pressed="${!isWatched(film)}">Не просмотрено</button>
@@ -289,7 +289,6 @@ function updatePlacement(placement,film){
     select.innerHTML=dropdownGroups(film.group_id);
   }
   select.value=film.group_id??"";
-  refreshInterest(film);
   placement.querySelectorAll("[data-watched]").forEach(button=>{
     button.setAttribute("aria-pressed",String((button.dataset.watched==="true")===isWatched(film)));
   });
@@ -303,7 +302,7 @@ async function updateFilmPlacement(placement,changes,action){
   errorSlot.textContent="";
   placement.disabled=true;
   try{
-    const result=action?await api.placeFilm(spaceId,film.id,user.id,action):null;
+    const result=action?await api.placeFilm(spaceId,film.id,action):null;
     if(!action) await api.saveFilm(spaceId,changes,film.id);
     // Invalidate any poll that started before the move completed.
     ++refreshVersion;
@@ -316,7 +315,6 @@ async function updateFilmPlacement(placement,changes,action){
       }
       updated.group_id=result.group_id;
       updated.watched=result.watched;
-      updated.voters=result.voters;
     }else Object.assign(updated,changes);
     if(placement.isConnected) updatePlacement(placement,updated);
     render();
@@ -327,24 +325,6 @@ async function updateFilmPlacement(placement,changes,action){
     errorSlot.textContent=action&&/place_film|watched|permission denied|film_interest/.test(error.message)?
       "Автоперенос ещё не подключён в Supabase.":error.message;
   }finally{placement.disabled=false;}
-}
-function interestSection(film){
-  if(!data.interestEnabled) return "";
-  const members=interestedMembers(film);
-  const label=members.length===2?"Хотят оба":members.length?`Хочет: ${members[0].name}`:"";
-  return `<div class="film-interest"><button type="button" class="secondary interest-toggle" data-action="interest" data-id="${esc(film.id)}" aria-pressed="${members.some(item=>item.user_id===user.id)}">Хочу посмотреть</button><span class="small" role="status">${esc(label)}</span></div>`;
-}
-function toggleInterest(id){
-  const film=data?.films.find(item=>item.id===id);
-  if(!film) return;
-  return updateFilmPlacement($(".film-placement"),null,film.voters?.includes(user.id)?"unwant":"want");
-}
-function refreshInterest(film){
-  const section=$(".film-interest");
-  if(!section) return;
-  const members=interestedMembers(film);
-  section.querySelector("button").setAttribute("aria-pressed",String(members.some(item=>item.user_id===user.id)));
-  section.querySelector('[role="status"]').textContent=members.length===2?"Хотят оба":members.length?`Хочет: ${members[0].name}`:"";
 }
 function filmDetails(id){
   const film=data?.films.find(item=>item.id===id);
@@ -429,7 +409,6 @@ async function checkForComments(){
 }
 const actions={
   profile:()=>profile(),
-  interest:toggleInterest,
   "lookup-film":async()=>{
     const form=dialog.querySelector('[data-form="save-film"]');
     const status=form.querySelector("#lookup-status");

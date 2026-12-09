@@ -32,7 +32,7 @@ function write(change) {
 export const demo = {
   user:async()=>({id:localStorage.getItem("kino-profile")||"one"}),
   selectUser(id){localStorage.setItem("kino-profile",id)},
-  load:async()=>({...read(),space:{id:"demo"},reactionsEnabled:true,interestEnabled:true}),
+  load:async()=>({...read(),space:{id:"demo"},reactionsEnabled:true}),
   addGroup:async(_,name)=>write(data=>data.groups.push({id:crypto.randomUUID(),name})),
   deleteGroup:async(_,id)=>write(data=>{
     data.groups=data.groups.filter(item=>item.id!==id);
@@ -48,27 +48,20 @@ export const demo = {
     film.ratings=film.ratings.filter(rating=>rating.user_id!==user_id);
     if(score) film.ratings.push({user_id,score});
   }),
-  placeFilm:async(_,id,userId,action)=>{
+  placeFilm:async(_,id,action)=>{
     let result;
     write(data=>{
       const film=data.films.find(item=>item.id===id);
       if(!film) throw new Error("Фильм уже недоступен.");
-      const voters=new Set(film.voters??[]);
-      if(action==="want") voters.add(userId);
-      if(action==="unwant") voters.delete(userId);
-      film.voters=[...voters];
-      if(action!=="unwant"){
-        const name=action==="watched"?"Посмотрели":"Хотим посмотреть";
-        let collection=data.groups.find(item=>item.name.trim().toLocaleLowerCase("ru")===name.toLocaleLowerCase("ru"));
-        if(!collection){
-          collection={id:crypto.randomUUID(),name};
-          data.groups.push(collection);
-        }
-        film.group_id=collection.id;
-        film.watched=action==="watched";
+      const name=action==="watched"?"Посмотрели":"Хотим посмотреть";
+      let collection=data.groups.find(item=>item.name.trim().toLocaleLowerCase("ru")===name.toLocaleLowerCase("ru"));
+      if(!collection){
+        collection={id:crypto.randomUUID(),name};
+        data.groups.push(collection);
       }
-      result={group_id:film.group_id,watched:film.watched,voters:film.voters,
-        collection_name:data.groups.find(item=>item.id===film.group_id)?.name};
+      film.group_id=collection.id;
+      film.watched=action==="watched";
+      result={group_id:collection.id,watched:film.watched,collection_name:collection.name};
     });
     return result;
   },

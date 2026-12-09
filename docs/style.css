@@ -211,12 +211,6 @@ textarea { resize: vertical; min-height: 76px }
 .comment-delete .small { margin: 4px 0 7px }
 .comment-delete .error:not(:empty) { margin-top: 7px }
 
-.film-interest { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; margin-bottom: 12px }
-.interest-toggle[aria-pressed="true"], .interest-label { color: var(--accent); background: #95fff01c; border-color: #95fff063 }
-.interest-label { margin-left: 4px; max-width: 100%; overflow-wrap: anywhere }
-.film-interest .error { width: 100% }
 .comment-edit { margin-top: 8px; font-size: .79rem }
 .comment-edit summary { width: fit-content; color: var(--muted); cursor: pointer }
 .comment-edit .form { margin-top: 7px }
-
-.film-placement .film-interest { margin-bottom: 0 }
