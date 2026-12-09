@@ -17,13 +17,16 @@ export async function connect(url,key) {
       const membership=unwrap(await client.from("members").select("space_id").eq("user_id",user.id).maybeSingle());
       if(!membership) return null;
       const id=membership.space_id;
-      const [space,groups,members,films]=await Promise.all([
+      const filmsQuery=select=>client.from("films").select(select).eq("space_id",id).order("created_at",{ascending:false});
+      const [space,groups,members,withReactions]=await Promise.all([
         client.from("spaces").select("*").eq("id",id).single(),
         client.from("collections").select("id,name").eq("space_id",id).order("created_at"),
         client.from("members").select("user_id,name").eq("space_id",id).order("created_at"),
-        client.from("films").select("*,ratings(user_id,score),comments(id,user_id,body,created_at)").eq("space_id",id).order("created_at",{ascending:false})
+        filmsQuery("*,ratings(user_id,score),comments(id,user_id,body,created_at,reactions:comment_reactions(user_id,emoji))")
       ]);
-      return {space:unwrap(space),groups:unwrap(groups),members:unwrap(members),films:unwrap(films)};
+      const reactionsEnabled=withReactions.error?.code!=="PGRST200";
+      const films=reactionsEnabled?withReactions:await filmsQuery("*,ratings(user_id,score),comments(id,user_id,body,created_at)");
+      return {space:unwrap(space),groups:unwrap(groups),members:unwrap(members),films:unwrap(films),reactionsEnabled};
     },
     lookupFilm:async id=>{
       const result=await client.functions.invoke("kinopoisk",{body:{id}});
@@ -39,6 +42,9 @@ export async function connect(url,key) {
     deleteGroup:async(spaceId,id)=>unwrap(await client.from("collections").delete().eq("id",id).eq("space_id",spaceId)),
     saveFilm:async(space_id,film,id)=>unwrap(await (id?client.from("films").update(film).eq("id",id).eq("space_id",space_id):client.from("films").insert({...film,space_id}))),
     rate:async(space_id,film_id,user_id,score)=>unwrap(await (score?client.from("ratings").upsert({space_id,film_id,user_id,score}):client.from("ratings").delete().eq("film_id",film_id).eq("user_id",user_id).eq("space_id",space_id))),
-    comment:async(space_id,film_id,user_id,body)=>unwrap(await client.from("comments").insert({space_id,film_id,user_id,body}))
+    comment:async(space_id,film_id,user_id,body)=>unwrap(await client.from("comments").insert({space_id,film_id,user_id,body})),
+    react:async(space_id,comment_id,user_id,emoji,add)=>unwrap(await (add?
+      client.from("comment_reactions").upsert({space_id,comment_id,user_id,emoji},{ignoreDuplicates:true}):
+      client.from("comment_reactions").delete().eq("space_id",space_id).eq("comment_id",comment_id).eq("user_id",user_id).eq("emoji",emoji)))
   };
 }

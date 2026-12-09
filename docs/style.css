@@ -191,3 +191,9 @@ textarea { resize: vertical; min-height: 76px }
 
 .watch-label { display: inline-block; margin-top: 8px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); font-size: .73rem; font-weight: 750 }
 .watch-label.watched { border-color: #95fff063; background: #95fff01c; color: var(--accent) }
+
+.comment-reactions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px }
+.reaction { display: inline-flex; align-items: center; gap: 4px; min-height: 31px; min-width: 34px; justify-content: center; padding: 3px 7px; border: 1px solid var(--line); border-radius: 20px; background: #1019239c; color: var(--ink); font-size: .79rem; font-variant-numeric: tabular-nums }
+.reaction:hover { border-color: #9dc8d16b }
+.reaction[aria-pressed="true"] { border-color: #95fff080; background: #95fff01c; color: var(--accent) }
+.reaction[aria-busy="true"] { opacity: .65 }

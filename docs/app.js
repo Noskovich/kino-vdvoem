@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
-import {demo} from "./demo.js?v=3";
-import {connect} from "./online.js?v=4";
+import {demo} from "./demo.js?v=4";
+import {connect} from "./online.js?v=5";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -12,6 +12,8 @@ let refreshVersion=0, polling=false;
 const seenByAccount=new Map();
 const commentIcon='<svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><path d="M7.5 9h9m-9 4h6"/></svg>';
 const bellIcon='<svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2.1 2.1 0 0 0 4 0"/></svg>';
+const reactionOptions=[["❤️","Сердце"],["👍","Нравится"],["😂","Смешно"]];
+const pendingReactions=new Set();
 const date=new Intl.DateTimeFormat("ru",{dateStyle:"medium",timeStyle:"short"});
 const pendingInvite=new URLSearchParams(location.search).get("invite")||"";
 
@@ -136,8 +138,53 @@ function filmForm(film){
     field("Ссылка на постер","image",`maxlength="1500" placeholder="https://…" value="${esc(film?.image)}"`)+
     `<label>Подборка<select name="group_id">${dropdownGroups(film?.group_id??group)}</select></label>`,"Сохранить"));
 }
+function reactionButtons(comment){
+  if(!data.reactionsEnabled) return "";
+  return `<div class="comment-reactions" role="group" aria-label="Реакции">${reactionOptions.map(([emoji,label])=>{
+    const matching=(comment.reactions??[]).filter(item=>item.emoji===emoji);
+    const mine=matching.some(item=>item.user_id===user.id);
+    return `<button type="button" class="reaction" data-comment="${esc(comment.id)}" data-emoji="${emoji}" aria-pressed="${mine}" aria-label="${label}${matching.length?` · ${matching.length}`:""}"><span aria-hidden="true">${emoji}</span>${matching.length?`<span aria-hidden="true">${matching.length}</span>`:""}</button>`;
+  }).join("")}</div>`;
+}
+async function toggleReaction(button){
+  const film=data?.films.find(item=>item.id===activeFilm);
+  const comment=film?.comments.find(item=>item.id===button.dataset.comment);
+  const emoji=button.dataset.emoji;
+  if(!comment||!reactionOptions.some(([option])=>option===emoji)) return;
+  const key=`${comment.id}:${emoji}`;
+  if(pendingReactions.has(key)) return;
+  const spaceId=data.space.id;
+  const actor=user.id;
+  const add=!(comment.reactions??[]).some(item=>item.user_id===actor&&item.emoji===emoji);
+  $("#reaction-status").textContent="";
+  pendingReactions.add(key);
+  button.setAttribute("aria-busy","true");
+  try{
+    await api.react(spaceId,comment.id,actor,emoji,add);
+    ++refreshVersion;
+    if(data?.space.id!==spaceId||user.id!==actor) return;
+    const updated=data.films.find(item=>item.id===film.id)?.comments.find(item=>item.id===comment.id);
+    if(!updated) return;
+    updated.reactions=(updated.reactions??[]).filter(item=>item.user_id!==actor||item.emoji!==emoji);
+    if(add) updated.reactions.push({user_id:actor,emoji});
+    const current=[...dialog.querySelectorAll("[data-comment][data-emoji]")].find(item=>item.dataset.comment===comment.id&&item.dataset.emoji===emoji);
+    if(current){
+      const count=updated.reactions.filter(item=>item.emoji===emoji).length;
+      const label=reactionOptions.find(([option])=>option===emoji)[1];
+      current.setAttribute("aria-pressed",String(add));
+      current.setAttribute("aria-label",`${label}${count?` · ${count}`:""}`);
+      current.innerHTML=`<span aria-hidden="true">${emoji}</span>${count?`<span aria-hidden="true">${count}</span>`:""}`;
+    }
+  }catch{
+    const status=$("#reaction-status");
+    if(status) status.textContent="Не удалось сохранить реакцию. Попробуйте ещё раз.";
+  }finally{
+    pendingReactions.delete(key);
+    button.removeAttribute("aria-busy");
+  }
+}
 function commentsMarkup(film){
-  return [...film.comments].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p>${esc(item.body)}</p></article>`).join("")||'<p class="small">Комментариев пока нет.</p>';
+  return [...film.comments].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p>${esc(item.body)}</p>${reactionButtons(item)}</article>`).join("")||'<p class="small">Комментариев пока нет.</p>';
 }
 function filmPlacement(film){
   return `<fieldset class="form film-placement">
@@ -189,7 +236,7 @@ function filmDetails(id){
   const scores=data.members.map((item,i)=>`<span class="score">${avatar(item,i)} ${esc(item.name)} · ${film.ratings.find(rating=>rating.user_id===item.user_id)?.score??"—"}</span>`).join("");
   show(film.title,`${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button></div>
     <section class="dialog-section"><h3>Оценки</h3><div class="score-list">${scores}</div>${form("rate",`<input type="hidden" name="id" value="${esc(id)}"><label>Моя оценка<select name="score">${Array.from({length:11},(_,n)=>`<option value="${n}" ${n===myScore?"selected":""}>${n||"Без оценки"}</option>`).join("")}</select></label>`,"Сохранить оценку")}</section>
-    <section class="dialog-section"><h3>Комментарии</h3><div id="film-comments" aria-live="polite">${commentsMarkup(film)}</div><div class="comment-form">${form("comment",`<input type="hidden" name="id" value="${esc(id)}"><label>Ваш комментарий<textarea name="body" maxlength="1500" required placeholder="Поделитесь впечатлением"></textarea></label>`,"Отправить")}</div></section>`);
+    <section class="dialog-section"><h3>Комментарии</h3><div id="film-comments" aria-live="polite">${commentsMarkup(film)}</div><p class="error" id="reaction-status" role="status"></p><div class="comment-form">${form("comment",`<input type="hidden" name="id" value="${esc(id)}"><label>Ваш комментарий<textarea name="body" maxlength="1500" required placeholder="Поделитесь впечатлением"></textarea></label>`,"Отправить")}</div></section>`);
   activeFilm=id;
   markRead(film);
   renderNotifications();
@@ -319,6 +366,8 @@ document.addEventListener("click",async event=>{
   catch(error){toast(error.message);}
 });
 dialog.addEventListener("click",event=>{
+  const reaction=event.target.closest("[data-comment][data-emoji]");
+  if(reaction) toggleReaction(reaction);
   const button=event.target.closest("[data-watched]");
   if(button) updateFilmPlacement(button.closest("fieldset"),{watched:button.dataset.watched==="true"});
 });

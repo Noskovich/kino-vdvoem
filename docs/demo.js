@@ -18,7 +18,10 @@ const seed = {
 function read() {
   const data=JSON.parse(localStorage.getItem("kino-demo-v1")||"null")||structuredClone(seed);
   const watchedId=data.groups.find(item=>item.name==="Посмотрели")?.id;
-  for(const film of data.films) film.watched??=film.group_id===watchedId;
+  for(const film of data.films){
+    film.watched??=film.group_id===watchedId;
+    film.comments.forEach((comment,index)=>{comment.id??=`${film.id}:${index}:${comment.created_at}`;});
+  }
   return data;
 }
 function write(change) {
@@ -29,7 +32,7 @@ function write(change) {
 export const demo = {
   user:async()=>({id:localStorage.getItem("kino-profile")||"one"}),
   selectUser(id){localStorage.setItem("kino-profile",id)},
-  load:async()=>({...read(),space:{id:"demo"}}),
+  load:async()=>({...read(),space:{id:"demo"},reactionsEnabled:true}),
   addGroup:async(_,name)=>write(data=>data.groups.push({id:crypto.randomUUID(),name})),
   deleteGroup:async(_,id)=>write(data=>{
     data.groups=data.groups.filter(item=>item.id!==id);
@@ -44,5 +47,11 @@ export const demo = {
     film.ratings=film.ratings.filter(rating=>rating.user_id!==user_id);
     if(score) film.ratings.push({user_id,score});
   }),
-  comment:async(_,id,user_id,body)=>write(data=>data.films.find(item=>item.id===id).comments.push({user_id,body,created_at:new Date().toISOString()}))
+  comment:async(_,id,user_id,body)=>write(data=>data.films.find(item=>item.id===id).comments.push({id:crypto.randomUUID(),user_id,body,created_at:new Date().toISOString()})),
+  react:async(_,commentId,user_id,emoji,add)=>write(data=>{
+    const comment=data.films.flatMap(film=>film.comments).find(item=>item.id===commentId);
+    if(!comment) return;
+    comment.reactions=(comment.reactions??[]).filter(item=>item.user_id!==user_id||item.emoji!==emoji);
+    if(add) comment.reactions.push({user_id,emoji});
+  })
 };
