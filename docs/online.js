@@ -43,6 +43,7 @@ export async function connect(url,key) {
     deleteFilm:async(spaceId,id)=>unwrap(await client.from("films").delete().eq("id",id).eq("space_id",spaceId)),
     saveFilm:async(space_id,film,id)=>unwrap(await (id?client.from("films").update(film).eq("id",id).eq("space_id",space_id):client.from("films").insert({...film,space_id}))),
     rate:async(space_id,film_id,user_id,score)=>unwrap(await (score?client.from("ratings").upsert({space_id,film_id,user_id,score}):client.from("ratings").delete().eq("film_id",film_id).eq("user_id",user_id).eq("space_id",space_id))),
+    deleteComment:async(spaceId,filmId,id,userId)=>unwrap(await client.from("comments").delete().eq("id",id).eq("film_id",filmId).eq("space_id",spaceId).eq("user_id",userId)),
     comment:async(space_id,film_id,user_id,body)=>unwrap(await client.from("comments").insert({space_id,film_id,user_id,body})),
     react:async(space_id,comment_id,user_id,emoji,add)=>unwrap(await (add?
       client.from("comment_reactions").upsert({space_id,comment_id,user_id,emoji},{ignoreDuplicates:true}):

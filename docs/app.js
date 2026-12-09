@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
-import {demo} from "./demo.js?v=5";
-import {connect} from "./online.js?v=6";
+import {demo} from "./demo.js?v=6";
+import {connect} from "./online.js?v=7";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -183,8 +183,45 @@ async function toggleReaction(button){
     button.removeAttribute("aria-busy");
   }
 }
+function commentDeletion(comment){
+  if(comment.user_id!==user.id||!comment.id) return "";
+  return `<details class="comment-delete">
+    <summary>Удалить комментарий</summary>
+    <p class="small">Комментарий и реакции к нему исчезнут у обоих участников.</p>
+    <button type="button" class="reaction danger" data-delete-comment="${esc(comment.id)}">Подтвердить удаление комментария</button>
+    <p class="error" role="alert"></p>
+  </details>`;
+}
+async function deleteComment(button){
+  const film=data?.films.find(item=>item.id===activeFilm);
+  const id=button.dataset.deleteComment;
+  const comment=film?.comments.find(item=>item.id===id&&item.user_id===user.id);
+  if(!comment||button.disabled) return;
+  const spaceId=data.space.id;
+  const actor=user.id;
+  const errorSlot=button.closest("details").querySelector(".error");
+  errorSlot.textContent="";
+  button.disabled=true;
+  try{
+    await api.deleteComment(spaceId,film.id,id,actor);
+    ++refreshVersion;
+    if(data?.space.id!==spaceId||user?.id!==actor) return;
+    const updated=data.films.find(item=>item.id===film.id);
+    if(!updated) return;
+    updated.comments=updated.comments.filter(item=>item.id!==id);
+    if(dialog.open&&activeFilm===film.id){
+      $("#film-comments").innerHTML=commentsMarkup(updated);
+      dialog.querySelector('[name="body"]').focus();
+    }
+    renderNotifications();
+    renderFilms();
+  }catch(error){
+    errorSlot.textContent=error.message.includes("permission denied for table comments")?
+      "Удаление комментариев ещё не подключено в Supabase.":error.message;
+  }finally{button.disabled=false;}
+}
 function commentsMarkup(film){
-  return [...film.comments].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p>${esc(item.body)}</p>${reactionButtons(item)}</article>`).join("")||'<p class="small">Комментариев пока нет.</p>';
+  return [...film.comments].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p>${esc(item.body)}</p>${reactionButtons(item)}${commentDeletion(item)}</article>`).join("")||'<p class="small">Комментариев пока нет.</p>';
 }
 function filmPlacement(film){
   return `<fieldset class="form film-placement">
@@ -293,7 +330,13 @@ async function checkForComments(){
     if(openFilm){
       const comments=$("#film-comments");
       const markup=commentsMarkup(openFilm);
-      if(comments.innerHTML!==markup) comments.innerHTML=markup;
+      if(comments.innerHTML!==markup){
+        const openIds=new Set([...comments.querySelectorAll(".comment-delete[open] [data-delete-comment]")].map(button=>button.dataset.deleteComment));
+        comments.innerHTML=markup;
+        for(const button of comments.querySelectorAll("[data-delete-comment]")){
+          if(openIds.has(button.dataset.deleteComment)) button.closest("details").open=true;
+        }
+      }
       const placement=$(".film-placement");
       if(!placement.disabled) updatePlacement(placement,openFilm);
       markRead(openFilm);
@@ -383,6 +426,8 @@ document.addEventListener("click",async event=>{
   catch(error){toast(error.message);}
 });
 dialog.addEventListener("click",event=>{
+  const deletion=event.target.closest("[data-delete-comment]");
+  if(deletion) deleteComment(deletion);
   const reaction=event.target.closest("[data-comment][data-emoji]");
   if(reaction) toggleReaction(reaction);
   const button=event.target.closest("[data-watched]");

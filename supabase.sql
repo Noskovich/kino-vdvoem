@@ -116,7 +116,7 @@ alter table public.comments enable row level security;
 revoke all on public.spaces, public.members, public.collections, public.films, public.ratings, public.comments from public, anon, authenticated;
 grant select on public.spaces, public.members, public.collections, public.films, public.ratings, public.comments to authenticated;
 grant insert on public.collections, public.films, public.ratings, public.comments to authenticated;
-grant delete on public.collections, public.films to authenticated;
+grant delete on public.collections, public.films, public.comments to authenticated;
 grant update (title, year, genre, image, group_id, watched) on public.films to authenticated;
 grant update, delete on public.ratings to authenticated;
 revoke all on function public.is_cinema_member(uuid), public.create_cinema(text), public.join_cinema(text,text) from public, anon, authenticated;
@@ -137,6 +137,9 @@ create policy rating_edit on public.ratings for update to authenticated using (u
 create policy rating_delete on public.ratings for delete to authenticated using (user_id = auth.uid() and public.is_cinema_member(space_id));
 create policy comment_read on public.comments for select to authenticated using (public.is_cinema_member(space_id));
 create policy comment_add on public.comments for insert to authenticated with check (user_id = auth.uid() and public.is_cinema_member(space_id));
+
+create policy comment_delete on public.comments for delete to authenticated
+  using (user_id = auth.uid() and public.is_cinema_member(space_id));
 
 create unique index if not exists comments_id_space_unique on public.comments (id, space_id);
 

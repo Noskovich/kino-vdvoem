@@ -204,3 +204,9 @@ textarea { resize: vertical; min-height: 76px }
 .film-delete > .small { width: 100% }
 .film-delete .primary { color: #3c1320; background: #ffbeca; border-color: #ffdae2; box-shadow: none }
 .film-delete .primary:hover { background: #ffdae2 }
+
+.comment-delete { margin-top: 8px; font-size: .79rem }
+.comment-delete summary { width: fit-content; color: var(--muted); cursor: pointer }
+.comment-delete[open] summary, .comment-delete .danger { color: #ffbeca }
+.comment-delete .small { margin: 4px 0 7px }
+.comment-delete .error:not(:empty) { margin-top: 7px }

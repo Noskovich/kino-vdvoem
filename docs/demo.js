@@ -48,6 +48,10 @@ export const demo = {
     film.ratings=film.ratings.filter(rating=>rating.user_id!==user_id);
     if(score) film.ratings.push({user_id,score});
   }),
+  deleteComment:async(_,filmId,id,userId)=>write(data=>{
+    const film=data.films.find(item=>item.id===filmId);
+    if(film) film.comments=film.comments.filter(item=>item.id!==id||item.user_id!==userId);
+  }),
   comment:async(_,id,user_id,body)=>write(data=>data.films.find(item=>item.id===id).comments.push({id:crypto.randomUUID(),user_id,body,created_at:new Date().toISOString()})),
   react:async(_,commentId,user_id,emoji,add)=>write(data=>{
     const comment=data.films.flatMap(film=>film.comments).find(item=>item.id===commentId);
