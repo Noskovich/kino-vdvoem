@@ -81,12 +81,12 @@ function commentBadge(film){
 }
 function render(){
   const member=data?.members.find(item=>item.user_id===user?.id);
-  $("#account").innerHTML=member?`<button class="profile" data-action="profile">${avatar(member,data.members.indexOf(member))}${esc(member.name)} <span aria-hidden="true">⌄</span></button>`:
+  $("#account").innerHTML=member?`<button class="profile" data-action="profile">${avatar(member,data.members.indexOf(member))}${esc(member.name)} <span class="ui-icon icon-chevron" aria-hidden="true"></span></button>`:
     `<button class="secondary" data-action="profile">${user?"Настроить фильмотеку":"Войти"}</button>`;
   $("#mode").textContent=online?"Общая фильмотека":"Демо · данные в этом браузере";
   $("#groups").innerHTML=data?[[ "", "Все фильмы" ],...data.groups.map(item=>[item.id,item.name])].map(([id,name])=>
     `<button class="tab ${group===id?"active":""}" data-action="filter" data-id="${esc(id)}" aria-pressed="${group===id}">${esc(name)}</button>`).join("")+
-    '<button class="tab" data-action="group">＋ Подборка</button>':"";
+    '<button class="tab" data-action="group"><span class="ui-icon icon-plus" aria-hidden="true"></span>Подборка</button>':"";
   renderNotifications();
   renderFilms();
 }
@@ -106,7 +106,7 @@ $("#query").addEventListener("input",renderFilms);
 
 function show(title,body){
   activeFilm=null;
-  dialog.innerHTML=`<div class="dialog-head"><h2>${esc(title)}</h2><button class="close" data-action="close" aria-label="Закрыть">×</button></div>${body}`;
+  dialog.innerHTML=`<div class="dialog-head"><h2 id="dialog-title">${esc(title)}</h2><button class="close" data-action="close" aria-label="Закрыть"><span class="ui-icon icon-close" aria-hidden="true"></span></button></div>${body}`;
   if(!dialog.open) dialog.showModal();
 }
 function form(action,fields,label){
