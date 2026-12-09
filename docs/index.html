@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8f6f0">
+<title>Кино вдвоём — общая фильмотека</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Golos+Text:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap top"><a class="brand" href="./"><span class="logo">▸</span>Кино вдвоём</a><div class="account" id="account"></div></div></header>
+<main class="wrap">
+<section class="hero"><div class="hero-copy"><p class="eyebrow"><span></span> ВАША ОБЩАЯ ФИЛЬМОТЕКА</p><h1>Что посмотрим<br><em>вместе?</em></h1><p class="intro">Собирайте фильмы на вечер, ставьте свои оценки и обсуждайте то, что зацепило.</p></div></section>
+<section class="library" aria-labelledby="library-title">
+<div class="section-top"><div><h2 id="library-title">Фильмотека</h2><p id="count"></p></div><button class="primary" data-action="add">＋ Добавить фильм</button></div>
+<div class="toolbar"><nav id="groups" aria-label="Подборки"></nav><label class="search"><span aria-hidden="true">⌕</span><input id="query" type="search" placeholder="Поиск фильма" aria-label="Поиск фильма"></label></div>
+<div id="notice" role="status"></div>
+<div class="grid" id="films"></div>
+</section>
+</main>
+<footer class="wrap"><span>Кино вдвоём</span><span id="mode"></span></footer>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+</body></html>

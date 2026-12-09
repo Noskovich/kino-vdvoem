@@ -1,0 +1,39 @@
+const examples = [
+  ["Интерстеллар",2014,"Фантастика","interstellar","watched",10,9],
+  ["Дюна: Часть вторая",2024,"Фантастика","dune","queue",null,null],
+  ["Отель «Гранд Будапешт»",2014,"Комедия","grand","watched",9,8],
+  ["Она",2013,"Романтика","her","evening",null,null],
+  ["Прошлые жизни",2023,"Драма","past","evening",null,null],
+  ["Прибытие",2016,"Фантастика","arrival","queue",null,null]
+];
+const seed = {
+  groups:[{id:"queue",name:"Хотим посмотреть"},{id:"watched",name:"Посмотрели"},{id:"evening",name:"На вечер"}],
+  members:[{user_id:"one",name:"Маша"},{user_id:"two",name:"Саша"}],
+  films:examples.map(([title,year,genre,image,group_id,a,b], index)=>({
+    id:String(index),title,year,genre,image:image+".jpg",group_id,
+    ratings:[a,b].flatMap((score,i)=>score?[{user_id:i?"two":"one",score}]:[]),
+    comments:index===0?[{user_id:"one",body:"Теперь хочу переслушать весь саундтрек.",created_at:"2026-01-14T19:00:00Z"}]:[]
+  }))
+};
+function read() { return JSON.parse(localStorage.getItem("kino-demo-v1") || "null") || structuredClone(seed); }
+function write(change) {
+  const data = read();
+  change(data);
+  localStorage.setItem("kino-demo-v1", JSON.stringify(data));
+}
+export const demo = {
+  user:async()=>({id:localStorage.getItem("kino-profile")||"one"}),
+  selectUser(id){localStorage.setItem("kino-profile",id)},
+  load:async()=>({...read(),space:{id:"demo"}}),
+  addGroup:async(_,name)=>write(data=>data.groups.push({id:crypto.randomUUID(),name})),
+  saveFilm:async(_,film,id)=>write(data=>{
+    if(id) Object.assign(data.films.find(movie=>movie.id===id),film);
+    else data.films.unshift({...film,id:crypto.randomUUID(),ratings:[],comments:[]});
+  }),
+  rate:async(_,id,user_id,score)=>write(data=>{
+    const film=data.films.find(item=>item.id===id);
+    film.ratings=film.ratings.filter(rating=>rating.user_id!==user_id);
+    if(score) film.ratings.push({user_id,score});
+  }),
+  comment:async(_,id,user_id,body)=>write(data=>data.films.find(item=>item.id===id).comments.push({user_id,body,created_at:new Date().toISOString()}))
+};

@@ -1,0 +1,33 @@
+export async function connect(url,key) {
+  const {createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  const client=createClient(url,key);
+  const unwrap=({data,error})=>{
+    if(error) throw new Error(error.message);
+    return data;
+  };
+  return {
+    user:async()=>unwrap(await client.auth.getSession()).session?.user??null,
+    signIn:async(email,password)=>unwrap(await client.auth.signInWithPassword({email,password})),
+    signUp:async(email,password)=>unwrap(await client.auth.signUp({email,password,options:{emailRedirectTo:location.origin + location.pathname + location.search}})),
+    signOut:async()=>unwrap(await client.auth.signOut()),
+    create:async(name)=>unwrap(await client.rpc("create_cinema",{display_name:name})),
+    join:async(name,code)=>unwrap(await client.rpc("join_cinema",{display_name:name,invite_code:code})),
+    load:async(user)=>{
+      if(!user) return null;
+      const membership=unwrap(await client.from("members").select("space_id").eq("user_id",user.id).maybeSingle());
+      if(!membership) return null;
+      const id=membership.space_id;
+      const [space,groups,members,films]=await Promise.all([
+        client.from("spaces").select("*").eq("id",id).single(),
+        client.from("collections").select("id,name").eq("space_id",id).order("created_at"),
+        client.from("members").select("user_id,name").eq("space_id",id).order("created_at"),
+        client.from("films").select("*,ratings(user_id,score),comments(user_id,body,created_at)").eq("space_id",id).order("created_at",{ascending:false})
+      ]);
+      return {space:unwrap(space),groups:unwrap(groups),members:unwrap(members),films:unwrap(films)};
+    },
+    addGroup:async(space_id,name)=>unwrap(await client.from("collections").insert({space_id,name})),
+    saveFilm:async(space_id,film,id)=>unwrap(await (id?client.from("films").update(film).eq("id",id).eq("space_id",space_id):client.from("films").insert({...film,space_id}))),
+    rate:async(space_id,film_id,user_id,score)=>unwrap(await (score?client.from("ratings").upsert({space_id,film_id,user_id,score}):client.from("ratings").delete().eq("film_id",film_id).eq("user_id",user_id).eq("space_id",space_id))),
+    comment:async(space_id,film_id,user_id,body)=>unwrap(await client.from("comments").insert({space_id,film_id,user_id,body}))
+  };
+}
