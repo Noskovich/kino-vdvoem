@@ -51,9 +51,7 @@ export async function connect(url,key) {
     deleteFilm:async(spaceId,id)=>unwrap(await client.from("films").delete().eq("id",id).eq("space_id",spaceId)),
     saveFilm:async(space_id,film,id)=>unwrap(await (id?client.from("films").update(film).eq("id",id).eq("space_id",space_id):client.from("films").insert({...film,space_id}))),
     rate:async(space_id,film_id,user_id,score)=>unwrap(await (score?client.from("ratings").upsert({space_id,film_id,user_id,score}):client.from("ratings").delete().eq("film_id",film_id).eq("user_id",user_id).eq("space_id",space_id))),
-    setInterest:async(space_id,film_id,user_id,add)=>unwrap(await (add?
-      client.from("film_interest").upsert({space_id,film_id,user_id},{ignoreDuplicates:true}):
-      client.from("film_interest").delete().eq("space_id",space_id).eq("film_id",film_id).eq("user_id",user_id))),
+    placeFilm:async(target_space,target_film,_,action)=>unwrap(await client.rpc("place_film",{target_space,target_film,action})),
     editComment:async(spaceId,filmId,id,userId,body)=>unwrap(await client.from("comments").update({body}).eq("id",id).eq("film_id",filmId).eq("space_id",spaceId).eq("user_id",userId).select("id").single()),
     deleteComment:async(spaceId,filmId,id,userId)=>unwrap(await client.from("comments").delete().eq("id",id).eq("film_id",filmId).eq("space_id",spaceId).eq("user_id",userId)),
     comment:async(space_id,film_id,user_id,body)=>unwrap(await client.from("comments").insert({space_id,film_id,user_id,body})),

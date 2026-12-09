@@ -218,3 +218,5 @@ textarea { resize: vertical; min-height: 76px }
 .comment-edit { margin-top: 8px; font-size: .79rem }
 .comment-edit summary { width: fit-content; color: var(--muted); cursor: pointer }
 .comment-edit .form { margin-top: 7px }
+
+.film-placement .film-interest { margin-bottom: 0 }

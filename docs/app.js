@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
-import {demo} from "./demo.js?v=7";
-import {connect} from "./online.js?v=8";
+import {demo} from "./demo.js?v=8";
+import {connect} from "./online.js?v=9";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -274,6 +274,7 @@ function commentsMarkup(film){
 function filmPlacement(film){
   return `<fieldset class="form film-placement">
     <legend>Просмотр и подборка</legend>
+    ${interestSection(film)}
     <div class="actions" role="group" aria-label="Статус просмотра">
       <button type="button" class="tab" data-watched="true" aria-pressed="${isWatched(film)}">Просмотрено</button>
       <button type="button" class="tab" data-watched="false" aria-pressed="${!isWatched(film)}">Не просмотрено</button>
@@ -283,72 +284,60 @@ function filmPlacement(film){
   </fieldset>`;
 }
 function updatePlacement(placement,film){
-  placement.querySelector("select").value=film.group_id??"";
+  const select=placement.querySelector("select");
+  if(select.options.length!==data.groups.length+1||data.groups.some((item,index)=>select.options[index+1]?.value!==item.id)){
+    select.innerHTML=dropdownGroups(film.group_id);
+  }
+  select.value=film.group_id??"";
+  refreshInterest(film);
   placement.querySelectorAll("[data-watched]").forEach(button=>{
     button.setAttribute("aria-pressed",String((button.dataset.watched==="true")===isWatched(film)));
   });
 }
-async function updateFilmPlacement(placement,changes){
+async function updateFilmPlacement(placement,changes,action){
   if(placement.disabled||!dialog.open||!data) return;
   const film=data.films.find(item=>item.id===activeFilm);
-  if(!film||Object.entries(changes).every(([key,value])=>film[key]===value)) return;
+  if(!film||(!action&&film.group_id===changes.group_id)) return;
   const spaceId=data.space.id;
   const errorSlot=placement.querySelector(".error");
   errorSlot.textContent="";
   placement.disabled=true;
   try{
-    await api.saveFilm(spaceId,changes,film.id);
+    const result=action?await api.placeFilm(spaceId,film.id,user.id,action):null;
+    if(!action) await api.saveFilm(spaceId,changes,film.id);
     // Invalidate any poll that started before the move completed.
     ++refreshVersion;
     if(data?.space.id!==spaceId) return;
     const updated=data.films.find(item=>item.id===film.id);
     if(!updated) return;
-    Object.assign(updated,changes);
+    if(result){
+      if(result.group_id&&!data.groups.some(item=>item.id===result.group_id)){
+        data.groups.push({id:result.group_id,name:result.collection_name});
+      }
+      updated.group_id=result.group_id;
+      updated.watched=result.watched;
+      updated.voters=result.voters;
+    }else Object.assign(updated,changes);
     if(placement.isConnected) updatePlacement(placement,updated);
-    renderFilms();
+    render();
     if(!dialog.open) toast("Карточка обновлена");
   }catch(error){
     const current=data?.films.find(item=>item.id===film.id);
     if(current) updatePlacement(placement,current);
-    errorSlot.textContent=Object.hasOwn(changes,"watched")&&/watched|permission denied for table films/.test(error.message)?
-      "Статус просмотра ещё не подключён в Supabase.":error.message;
+    errorSlot.textContent=action&&/place_film|watched|permission denied|film_interest/.test(error.message)?
+      "Автоперенос ещё не подключён в Supabase.":error.message;
   }finally{placement.disabled=false;}
 }
 function interestSection(film){
   if(!data.interestEnabled) return "";
   const members=interestedMembers(film);
   const label=members.length===2?"Хотят оба":members.length?`Хочет: ${members[0].name}`:"";
-  return `<div class="film-interest"><button type="button" class="secondary interest-toggle" data-action="interest" data-id="${esc(film.id)}" aria-pressed="${members.some(item=>item.user_id===user.id)}">Хочу посмотреть</button><span class="small" role="status">${esc(label)}</span><p class="error" role="alert"></p></div>`;
+  return `<div class="film-interest"><button type="button" class="secondary interest-toggle" data-action="interest" data-id="${esc(film.id)}" aria-pressed="${members.some(item=>item.user_id===user.id)}">Хочу посмотреть</button><span class="small" role="status">${esc(label)}</span></div>`;
 }
-let interestPending=false;
-async function toggleInterest(id){
+function toggleInterest(id){
   const film=data?.films.find(item=>item.id===id);
-  if(!film||interestPending) return;
-  const section=$(".film-interest");
-  if(!section) return;
-  const button=section.querySelector("button");
-  const errorSlot=section.querySelector(".error");
-  const spaceId=data.space.id;
-  const actor=user.id;
-  const add=!(film.voters??[]).includes(actor);
-  interestPending=true;
-  button.disabled=true;
-  errorSlot.textContent="";
-  try{
-    await api.setInterest(spaceId,id,actor,add);
-    ++refreshVersion;
-    if(data?.space.id!==spaceId||user?.id!==actor) return;
-    const updated=data.films.find(item=>item.id===id);
-    if(!updated) return;
-    updated.voters=(updated.voters??[]).filter(voter=>voter!==actor);
-    if(add) updated.voters.push(actor);
-    if(section.isConnected) refreshInterest(updated);
-    renderFilms();
-  }catch(error){errorSlot.textContent=error.message;}
-  finally{
-    interestPending=false;
-    button.disabled=false;
-  }
+  if(!film) return;
+  return updateFilmPlacement($(".film-placement"),null,film.voters?.includes(user.id)?"unwant":"want");
 }
 function refreshInterest(film){
   const section=$(".film-interest");
@@ -362,7 +351,7 @@ function filmDetails(id){
   if(!film) return;
   const myScore=film.ratings.find(rating=>rating.user_id===user.id)?.score??0;
   const scores=data.members.map((item,i)=>`<span class="score">${avatar(item,i)} ${esc(item.name)} · ${film.ratings.find(rating=>rating.user_id===item.user_id)?.score??"—"}</span>`).join("");
-  show(film.title,`${interestSection(film)}${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button><button type="button" class="secondary danger" data-action="confirm-film-delete" aria-controls="film-delete" aria-expanded="false">Удалить фильм</button></div>
+  show(film.title,`${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button><button type="button" class="secondary danger" data-action="confirm-film-delete" aria-controls="film-delete" aria-expanded="false">Удалить фильм</button></div>
     <section class="dialog-section film-delete" id="film-delete" hidden aria-label="Подтверждение удаления">
       <p class="small">Фильм, оценки, комментарии и реакции будут удалены из общей фильмотеки. Восстановить их через сайт нельзя.</p>
       ${form("delete-film",`<input type="hidden" name="id" value="${esc(id)}">`,"Подтвердить удаление")}
@@ -428,7 +417,6 @@ async function checkForComments(){
           if(openIds.has(button.dataset.deleteComment)) button.closest("details").open=true;
         }
       }
-      refreshInterest(openFilm);
       const placement=$(".film-placement");
       if(!placement.disabled) updatePlacement(placement,openFilm);
       markRead(openFilm);
@@ -524,7 +512,7 @@ dialog.addEventListener("click",event=>{
   const reaction=event.target.closest("[data-comment][data-emoji]");
   if(reaction) toggleReaction(reaction);
   const button=event.target.closest("[data-watched]");
-  if(button) updateFilmPlacement(button.closest("fieldset"),{watched:button.dataset.watched==="true"});
+  if(button) updateFilmPlacement(button.closest("fieldset"),null,button.dataset.watched==="true"?"watched":"unwatched");
 });
 dialog.addEventListener("change",event=>{
   if(event.target.name==="quick_group") updateFilmPlacement(event.target.closest("fieldset"),{group_id:event.target.value||null});

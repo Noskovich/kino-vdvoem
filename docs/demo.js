@@ -48,12 +48,30 @@ export const demo = {
     film.ratings=film.ratings.filter(rating=>rating.user_id!==user_id);
     if(score) film.ratings.push({user_id,score});
   }),
-  setInterest:async(_,id,userId,add)=>write(data=>{
-    const film=data.films.find(item=>item.id===id);
-    if(!film) return;
-    film.voters=(film.voters??[]).filter(voter=>voter!==userId);
-    if(add) film.voters.push(userId);
-  }),
+  placeFilm:async(_,id,userId,action)=>{
+    let result;
+    write(data=>{
+      const film=data.films.find(item=>item.id===id);
+      if(!film) throw new Error("Фильм уже недоступен.");
+      const voters=new Set(film.voters??[]);
+      if(action==="want") voters.add(userId);
+      if(action==="unwant") voters.delete(userId);
+      film.voters=[...voters];
+      if(action!=="unwant"){
+        const name=action==="watched"?"Посмотрели":"Хотим посмотреть";
+        let collection=data.groups.find(item=>item.name.trim().toLocaleLowerCase("ru")===name.toLocaleLowerCase("ru"));
+        if(!collection){
+          collection={id:crypto.randomUUID(),name};
+          data.groups.push(collection);
+        }
+        film.group_id=collection.id;
+        film.watched=action==="watched";
+      }
+      result={group_id:film.group_id,watched:film.watched,voters:film.voters,
+        collection_name:data.groups.find(item=>item.id===film.group_id)?.name};
+    });
+    return result;
+  },
   editComment:async(_,filmId,id,userId,body)=>write(data=>{
     const comment=data.films.find(item=>item.id===filmId)?.comments.find(item=>item.id===id&&item.user_id===userId);
     if(!comment) throw new Error("Комментарий уже недоступен.");
