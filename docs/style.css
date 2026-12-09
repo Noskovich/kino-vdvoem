@@ -7,6 +7,8 @@
   --line: #e2edff23;
   --accent: #a9fff1;
   --glass: linear-gradient(155deg,#e1f4ff15,#8d9fbd08 66%,#89cde110),#141a23b8;
+  --heading-font: "Cormorant Garamond", Georgia, serif;
+  --reading-font: "Source Serif 4", Georgia, serif;
   font-family: Manrope, system-ui, sans-serif;
 }
 * { box-sizing: border-box }
@@ -50,14 +52,14 @@ header { border-bottom: 1px solid var(--line); background: #0b0e13bf; backdrop-f
               radial-gradient(ellipse at 74% 0%, #7db2e55e 0%, transparent 58%);
 }
 .hero-copy { padding: clamp(24px, 5vw, 60px); width: 100% }
-h1, h2, h3 { margin: 0; font-weight: 800 }
-h1 { font-size: clamp(2.55rem, 6vw, 5.25rem); letter-spacing: -.068em; line-height: .99 }
+h1, h2, h3 { margin: 0; font-family: var(--heading-font); font-weight: 700 }
+h1 { font-size: clamp(2.55rem, 6vw, 5.25rem); letter-spacing: -.04em; line-height: .9 }
 h1 em { font-style: normal; color: var(--accent) }
 .intro { max-width: 305px; margin: 20px 0 0; color: #bfcbdb; font-size: .96rem; line-height: 1.55 }
 
 .library { margin: 34px 0 54px }
 .section-top, .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px }
-.section-top h2 { font-size: clamp(1.65rem, 4vw, 2.4rem); letter-spacing: -.055em }
+.section-top h2 { font-size: clamp(1.65rem, 4vw, 2.4rem); letter-spacing: -.03em }
 .section-top p { color: var(--muted); margin: 4px 0 0; font-size: .88rem }
 .primary, .secondary, .tab, .close, .profile {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -116,7 +118,7 @@ dialog {
 }
 dialog::backdrop { background: #070a10b0; backdrop-filter: blur(5px) }
 .dialog-head { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-bottom: 15px }
-.dialog-head h2 { font-size: 1.65rem; line-height: 1.18; letter-spacing: -.045em; overflow-wrap: anywhere }
+.dialog-head h2 { font-size: 1.95rem; line-height: 1.08; letter-spacing: -.025em; overflow-wrap: anywhere }
 .close { width: 36px; padding: 0; flex: none }
 .form { display: grid; gap: 12px }
 .form label { position: relative; display: grid; gap: 5px; font-size: .89rem; font-weight: 700 }
@@ -128,10 +130,11 @@ textarea { resize: vertical; min-height: 76px }
 .small { margin: 0; color: var(--muted); font-size: .88rem; line-height: 1.55 }
 .actions { display: flex; flex-wrap: wrap; gap: 8px }
 .dialog-section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line) }
-.dialog-section h3 { margin-bottom: 10px; font-size: 1rem }
+.dialog-section h3 { margin-bottom: 10px; font-size: 1.3rem }
 .score-list { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 }
 .comment { margin: 6px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #bbdefb0e; overflow-wrap: anywhere }
-.comment p { margin: 4px 0; white-space: pre-wrap }
+.intro, .comment p { font-family: var(--reading-font); font-weight: 400 }
+.comment p { margin: 4px 0; line-height: 1.5; white-space: pre-wrap }
 .comment time { color: var(--muted); font-size: .76rem }
 .comment-form { margin-top: 12px }
 .error { margin: 0; color: #ffc2d1; font-size: .875rem }
