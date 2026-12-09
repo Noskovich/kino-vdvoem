@@ -175,3 +175,7 @@ textarea { resize: vertical; min-height: 76px }
   .card { transition: none }
   .card:hover { transform: none }
 }
+
+.film-placement { margin: 0 0 12px; min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: #0c131d40 }
+.film-placement legend { padding-inline: 5px; font-size: .88rem; font-weight: 800 }
+.film-placement .tab[aria-pressed="true"] { border-color: #95fff063; background: #95fff01c; color: var(--accent) }
