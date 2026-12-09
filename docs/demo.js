@@ -38,6 +38,7 @@ export const demo = {
     data.groups=data.groups.filter(item=>item.id!==id);
     data.films.forEach(film=>{if(film.group_id===id) film.group_id=null;});
   }),
+  deleteFilm:async(_,id)=>write(data=>{data.films=data.films.filter(film=>film.id!==id);}),
   saveFilm:async(_,film,id)=>write(data=>{
     if(id) Object.assign(data.films.find(movie=>movie.id===id),film);
     else data.films.unshift({watched:false,...film,id:crypto.randomUUID(),ratings:[],comments:[]});

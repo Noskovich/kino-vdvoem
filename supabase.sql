@@ -116,7 +116,7 @@ alter table public.comments enable row level security;
 revoke all on public.spaces, public.members, public.collections, public.films, public.ratings, public.comments from public, anon, authenticated;
 grant select on public.spaces, public.members, public.collections, public.films, public.ratings, public.comments to authenticated;
 grant insert on public.collections, public.films, public.ratings, public.comments to authenticated;
-grant delete on public.collections to authenticated;
+grant delete on public.collections, public.films to authenticated;
 grant update (title, year, genre, image, group_id, watched) on public.films to authenticated;
 grant update, delete on public.ratings to authenticated;
 revoke all on function public.is_cinema_member(uuid), public.create_cinema(text), public.join_cinema(text,text) from public, anon, authenticated;
@@ -130,6 +130,7 @@ create policy collection_delete on public.collections for delete to authenticate
 create policy film_read on public.films for select to authenticated using (public.is_cinema_member(space_id));
 create policy film_add on public.films for insert to authenticated with check (public.is_cinema_member(space_id));
 create policy film_edit on public.films for update to authenticated using (public.is_cinema_member(space_id)) with check (public.is_cinema_member(space_id));
+create policy film_delete on public.films for delete to authenticated using (public.is_cinema_member(space_id));
 create policy rating_read on public.ratings for select to authenticated using (public.is_cinema_member(space_id));
 create policy rating_add on public.ratings for insert to authenticated with check (user_id = auth.uid() and public.is_cinema_member(space_id));
 create policy rating_edit on public.ratings for update to authenticated using (user_id = auth.uid() and public.is_cinema_member(space_id)) with check (user_id = auth.uid() and public.is_cinema_member(space_id));

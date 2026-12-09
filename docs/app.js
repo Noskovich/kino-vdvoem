@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
-import {demo} from "./demo.js?v=4";
-import {connect} from "./online.js?v=5";
+import {demo} from "./demo.js?v=5";
+import {connect} from "./online.js?v=6";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -234,7 +234,12 @@ function filmDetails(id){
   if(!film) return;
   const myScore=film.ratings.find(rating=>rating.user_id===user.id)?.score??0;
   const scores=data.members.map((item,i)=>`<span class="score">${avatar(item,i)} ${esc(item.name)} · ${film.ratings.find(rating=>rating.user_id===item.user_id)?.score??"—"}</span>`).join("");
-  show(film.title,`${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button></div>
+  show(film.title,`${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button><button type="button" class="secondary danger" data-action="confirm-film-delete" aria-controls="film-delete" aria-expanded="false">Удалить фильм</button></div>
+    <section class="dialog-section film-delete" id="film-delete" hidden aria-label="Подтверждение удаления">
+      <p class="small">Фильм, оценки, комментарии и реакции будут удалены из общей фильмотеки. Восстановить их через сайт нельзя.</p>
+      ${form("delete-film",`<input type="hidden" name="id" value="${esc(id)}">`,"Подтвердить удаление")}
+      <button type="button" class="secondary" data-action="cancel-film-delete">Отмена</button>
+    </section>
     <section class="dialog-section"><h3>Оценки</h3><div class="score-list">${scores}</div>${form("rate",`<input type="hidden" name="id" value="${esc(id)}"><label>Моя оценка<select name="score">${Array.from({length:11},(_,n)=>`<option value="${n}" ${n===myScore?"selected":""}>${n||"Без оценки"}</option>`).join("")}</select></label>`,"Сохранить оценку")}</section>
     <section class="dialog-section"><h3>Комментарии</h3><div id="film-comments" aria-live="polite">${commentsMarkup(film)}</div><p class="error" id="reaction-status" role="status"></p><div class="comment-form">${form("comment",`<input type="hidden" name="id" value="${esc(id)}"><label>Ваш комментарий<textarea name="body" maxlength="1500" required placeholder="Поделитесь впечатлением"></textarea></label>`,"Отправить")}</div></section>`);
   activeFilm=id;
@@ -350,6 +355,18 @@ const actions={
   filter:id=>{group=id;render();},
   film:filmDetails,
   edit:id=>filmForm(data.films.find(item=>item.id===id)),
+  "confirm-film-delete":()=>{
+    const section=$("#film-delete");
+    section.hidden=false;
+    dialog.querySelector('[data-action="confirm-film-delete"]').setAttribute("aria-expanded","true");
+    section.querySelector('[data-action="cancel-film-delete"]').focus();
+  },
+  "cancel-film-delete":()=>{
+    $("#film-delete").hidden=true;
+    const trigger=dialog.querySelector('[data-action="confirm-film-delete"]');
+    trigger.setAttribute("aria-expanded","false");
+    trigger.focus();
+  },
   "demo-user":async id=>{api.selectUser(id);await refresh();dialog.close();},
   signout:async()=>{await api.signOut();group="";await refresh();dialog.close();},
   copy:async()=>{
@@ -400,6 +417,14 @@ const submit={
     if(data.groups.some(item=>item.name.toLocaleLowerCase("ru")===name.toLocaleLowerCase("ru"))) throw new Error("Такая подборка уже есть.");
     await api.addGroup(data.space.id,name);
     return {groupName:name};
+  },
+  "delete-film":async fields=>{
+    try{await api.deleteFilm(data.space.id,value(fields,"id"));}
+    catch(error){
+      if(error.message.includes("permission denied for table films")) throw new Error("Удаление фильмов ещё не подключено в Supabase.");
+      throw error;
+    }
+    return {message:"Фильм удалён"};
   },
   "delete-group":async fields=>{
     try{await api.deleteGroup(data.space.id,value(fields,"id"));}

@@ -197,3 +197,10 @@ textarea { resize: vertical; min-height: 76px }
 .reaction:hover { border-color: #9dc8d16b }
 .reaction[aria-pressed="true"] { border-color: #95fff080; background: #95fff01c; color: var(--accent) }
 .reaction[aria-busy="true"] { opacity: .65 }
+
+.secondary.danger { color: #ffbeca }
+.film-delete { display: flex; flex-wrap: wrap; align-items: end; gap: 8px }
+.film-delete[hidden] { display: none }
+.film-delete > .small { width: 100% }
+.film-delete .primary { color: #3c1320; background: #ffbeca; border-color: #ffdae2; box-shadow: none }
+.film-delete .primary:hover { background: #ffdae2 }
