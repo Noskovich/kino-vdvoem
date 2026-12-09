@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
-import {demo} from "./demo.js?v=6";
-import {connect} from "./online.js?v=7";
+import {demo} from "./demo.js?v=7";
+import {connect} from "./online.js?v=8";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -97,6 +97,15 @@ function render(){
 function isWatched(film){
   return film.watched??(groupName(film.group_id)==="Посмотрели");
 }
+function interestedMembers(film){
+  return data.members.filter(member=>film.voters?.includes(member.user_id));
+}
+function interestLabel(film){
+  if(!data.interestEnabled) return "";
+  const members=interestedMembers(film);
+  if(!members.length) return "";
+  return `<span class="watch-label interest-label">${members.length===2?"Хотят оба":`Хочет: ${esc(members[0].name)}`}</span>`;
+}
 function renderFilms(){
   const q=$("#query").value.trim().toLocaleLowerCase("ru");
   const films=data?.films.filter(film=>(!group||film.group_id===group)&&[film.title,film.genre,film.year].some(value=>String(value??"").toLocaleLowerCase("ru").includes(q)))||[];
@@ -105,7 +114,7 @@ function renderFilms(){
     const name=groupName(film.group_id);
     const details=[film.year,film.genre].filter(Boolean).join(" · ");
     const image=film.image&&(/^[a-z]+\.jpg$/.test(film.image)||/^https:\/\//.test(film.image))?film.image:"";
-    return `<button class="card" data-action="film" data-id="${esc(film.id)}"><span class="poster"><span aria-hidden="true">${esc(film.title.slice(0,1).toUpperCase())}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}${name?`<span class="pill">${esc(name)}</span>`:""}${commentBadge(film)}</span><span class="card-body"><span class="card-title">${esc(film.title)}</span><span class="meta">${esc(details)||" "}</span><span class="watch-label ${isWatched(film)?"watched":""}">${isWatched(film)?"Просмотрено":"Не просмотрено"}</span><span class="scores">${data.members.map((member,i)=>{const score=film.ratings.find(rating=>rating.user_id===member.user_id)?.score;return `<span class="score" title="${esc(member.name)}" aria-label="${esc(member.name)}: ${score??"без оценки"}">${avatar(member,i)} ${score??"—"}</span>`;}).join("")}</span></span></button>`;
+    return `<button class="card" data-action="film" data-id="${esc(film.id)}"><span class="poster"><span aria-hidden="true">${esc(film.title.slice(0,1).toUpperCase())}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}${name?`<span class="pill">${esc(name)}</span>`:""}${commentBadge(film)}</span><span class="card-body"><span class="card-title">${esc(film.title)}</span><span class="meta">${esc(details)||" "}</span><span class="watch-label ${isWatched(film)?"watched":""}">${isWatched(film)?"Просмотрено":"Не просмотрено"}</span>${interestLabel(film)}<span class="scores">${data.members.map((member,i)=>{const score=film.ratings.find(rating=>rating.user_id===member.user_id)?.score;return `<span class="score" title="${esc(member.name)}" aria-label="${esc(member.name)}: ${score??"без оценки"}">${avatar(member,i)} ${score??"—"}</span>`;}).join("")}</span></span></button>`;
   }).join("")||`<div class="empty">${!data?"Войдите, чтобы создать фильмотеку или присоединиться по приглашению.":q?"По вашему запросу ничего не нашлось.":"В этой подборке пока нет фильмов."}</div>`;
 }
 $("#films").addEventListener("error",event=>{if(event.target.tagName==="IMG")event.target.remove();},true);
@@ -183,6 +192,45 @@ async function toggleReaction(button){
     button.removeAttribute("aria-busy");
   }
 }
+function commentEditing(comment){
+  if(comment.user_id!==user.id||!comment.id) return "";
+  return `<details class="comment-edit">
+    <summary>Редактировать комментарий</summary>
+    ${form("edit-comment",`<input type="hidden" name="id" value="${esc(comment.id)}"><label>Текст комментария<textarea name="body" maxlength="1500" required>${esc(comment.body)}</textarea></label>`,"Сохранить правку")}
+  </details>`;
+}
+async function editComment(element){
+  const film=data?.films.find(item=>item.id===activeFilm);
+  const fields=new FormData(element);
+  const id=value(fields,"id");
+  const comment=film?.comments.find(item=>item.id===id&&item.user_id===user.id);
+  const button=element.querySelector('button[type="submit"]');
+  const errorSlot=element.querySelector(".error");
+  if(!comment||button.disabled) return;
+  const spaceId=data.space.id;
+  const actor=user.id;
+  errorSlot.textContent="";
+  button.disabled=true;
+  try{
+    const body=required(fields,"body");
+    if(body!==comment.body) await api.editComment(spaceId,film.id,id,actor,body);
+    ++refreshVersion;
+    if(data?.space.id!==spaceId||user?.id!==actor) return;
+    const updated=data.films.find(item=>item.id===film.id)?.comments.find(item=>item.id===id);
+    if(!updated) return;
+    updated.body=body;
+    if(element.isConnected&&activeFilm===film.id){
+      element.closest("article").querySelector(".comment-body").textContent=body;
+      element.elements.body.defaultValue=body;
+      element.closest("details").open=false;
+      element.closest("details").querySelector("summary").focus();
+    }
+    renderNotifications();
+  }catch(error){
+    errorSlot.textContent=error.message.includes("permission denied for table comments")?
+      "Редактирование ещё не подключено в Supabase.":error.message;
+  }finally{button.disabled=false;}
+}
 function commentDeletion(comment){
   if(comment.user_id!==user.id||!comment.id) return "";
   return `<details class="comment-delete">
@@ -221,7 +269,7 @@ async function deleteComment(button){
   }finally{button.disabled=false;}
 }
 function commentsMarkup(film){
-  return [...film.comments].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p>${esc(item.body)}</p>${reactionButtons(item)}${commentDeletion(item)}</article>`).join("")||'<p class="small">Комментариев пока нет.</p>';
+  return [...film.comments].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p class="comment-body">${esc(item.body)}</p>${reactionButtons(item)}${commentEditing(item)}${commentDeletion(item)}</article>`).join("")||'<p class="small">Комментариев пока нет.</p>';
 }
 function filmPlacement(film){
   return `<fieldset class="form film-placement">
@@ -266,12 +314,55 @@ async function updateFilmPlacement(placement,changes){
       "Статус просмотра ещё не подключён в Supabase.":error.message;
   }finally{placement.disabled=false;}
 }
+function interestSection(film){
+  if(!data.interestEnabled) return "";
+  const members=interestedMembers(film);
+  const label=members.length===2?"Хотят оба":members.length?`Хочет: ${members[0].name}`:"";
+  return `<div class="film-interest"><button type="button" class="secondary interest-toggle" data-action="interest" data-id="${esc(film.id)}" aria-pressed="${members.some(item=>item.user_id===user.id)}">Хочу посмотреть</button><span class="small" role="status">${esc(label)}</span><p class="error" role="alert"></p></div>`;
+}
+let interestPending=false;
+async function toggleInterest(id){
+  const film=data?.films.find(item=>item.id===id);
+  if(!film||interestPending) return;
+  const section=$(".film-interest");
+  if(!section) return;
+  const button=section.querySelector("button");
+  const errorSlot=section.querySelector(".error");
+  const spaceId=data.space.id;
+  const actor=user.id;
+  const add=!(film.voters??[]).includes(actor);
+  interestPending=true;
+  button.disabled=true;
+  errorSlot.textContent="";
+  try{
+    await api.setInterest(spaceId,id,actor,add);
+    ++refreshVersion;
+    if(data?.space.id!==spaceId||user?.id!==actor) return;
+    const updated=data.films.find(item=>item.id===id);
+    if(!updated) return;
+    updated.voters=(updated.voters??[]).filter(voter=>voter!==actor);
+    if(add) updated.voters.push(actor);
+    if(section.isConnected) refreshInterest(updated);
+    renderFilms();
+  }catch(error){errorSlot.textContent=error.message;}
+  finally{
+    interestPending=false;
+    button.disabled=false;
+  }
+}
+function refreshInterest(film){
+  const section=$(".film-interest");
+  if(!section) return;
+  const members=interestedMembers(film);
+  section.querySelector("button").setAttribute("aria-pressed",String(members.some(item=>item.user_id===user.id)));
+  section.querySelector('[role="status"]').textContent=members.length===2?"Хотят оба":members.length?`Хочет: ${members[0].name}`:"";
+}
 function filmDetails(id){
   const film=data?.films.find(item=>item.id===id);
   if(!film) return;
   const myScore=film.ratings.find(rating=>rating.user_id===user.id)?.score??0;
   const scores=data.members.map((item,i)=>`<span class="score">${avatar(item,i)} ${esc(item.name)} · ${film.ratings.find(rating=>rating.user_id===item.user_id)?.score??"—"}</span>`).join("");
-  show(film.title,`${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button><button type="button" class="secondary danger" data-action="confirm-film-delete" aria-controls="film-delete" aria-expanded="false">Удалить фильм</button></div>
+  show(film.title,`${interestSection(film)}${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button><button type="button" class="secondary danger" data-action="confirm-film-delete" aria-controls="film-delete" aria-expanded="false">Удалить фильм</button></div>
     <section class="dialog-section film-delete" id="film-delete" hidden aria-label="Подтверждение удаления">
       <p class="small">Фильм, оценки, комментарии и реакции будут удалены из общей фильмотеки. Восстановить их через сайт нельзя.</p>
       ${form("delete-film",`<input type="hidden" name="id" value="${esc(id)}">`,"Подтвердить удаление")}
@@ -330,13 +421,14 @@ async function checkForComments(){
     if(openFilm){
       const comments=$("#film-comments");
       const markup=commentsMarkup(openFilm);
-      if(comments.innerHTML!==markup){
+      if(!comments.querySelector(".comment-edit[open]")&&comments.innerHTML!==markup){
         const openIds=new Set([...comments.querySelectorAll(".comment-delete[open] [data-delete-comment]")].map(button=>button.dataset.deleteComment));
         comments.innerHTML=markup;
         for(const button of comments.querySelectorAll("[data-delete-comment]")){
           if(openIds.has(button.dataset.deleteComment)) button.closest("details").open=true;
         }
       }
+      refreshInterest(openFilm);
       const placement=$(".film-placement");
       if(!placement.disabled) updatePlacement(placement,openFilm);
       markRead(openFilm);
@@ -349,6 +441,7 @@ async function checkForComments(){
 }
 const actions={
   profile:()=>profile(),
+  interest:toggleInterest,
   "lookup-film":async()=>{
     const form=dialog.querySelector('[data-form="save-film"]');
     const status=form.querySelector("#lookup-status");
@@ -505,6 +598,7 @@ const submit={
 dialog.addEventListener("submit",async event=>{
   event.preventDefault();
   const element=event.target;
+  if(element.dataset.form==="edit-comment") return editComment(element);
   const button=element.querySelector('button[type="submit"]');
   const errorSlot=element.querySelector(".error");
   errorSlot.textContent="";

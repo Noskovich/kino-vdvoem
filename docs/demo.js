@@ -32,7 +32,7 @@ function write(change) {
 export const demo = {
   user:async()=>({id:localStorage.getItem("kino-profile")||"one"}),
   selectUser(id){localStorage.setItem("kino-profile",id)},
-  load:async()=>({...read(),space:{id:"demo"},reactionsEnabled:true}),
+  load:async()=>({...read(),space:{id:"demo"},reactionsEnabled:true,interestEnabled:true}),
   addGroup:async(_,name)=>write(data=>data.groups.push({id:crypto.randomUUID(),name})),
   deleteGroup:async(_,id)=>write(data=>{
     data.groups=data.groups.filter(item=>item.id!==id);
@@ -47,6 +47,17 @@ export const demo = {
     const film=data.films.find(item=>item.id===id);
     film.ratings=film.ratings.filter(rating=>rating.user_id!==user_id);
     if(score) film.ratings.push({user_id,score});
+  }),
+  setInterest:async(_,id,userId,add)=>write(data=>{
+    const film=data.films.find(item=>item.id===id);
+    if(!film) return;
+    film.voters=(film.voters??[]).filter(voter=>voter!==userId);
+    if(add) film.voters.push(userId);
+  }),
+  editComment:async(_,filmId,id,userId,body)=>write(data=>{
+    const comment=data.films.find(item=>item.id===filmId)?.comments.find(item=>item.id===id&&item.user_id===userId);
+    if(!comment) throw new Error("Комментарий уже недоступен.");
+    comment.body=body;
   }),
   deleteComment:async(_,filmId,id,userId)=>write(data=>{
     const film=data.films.find(item=>item.id===filmId);
