@@ -1,5 +1,5 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
-import {demo} from "./demo.js?v=2";
+import {demo} from "./demo.js?v=3";
 import {connect} from "./online.js?v=4";
 
 const $=selector=>document.querySelector(selector);
@@ -92,6 +92,9 @@ function render(){
   renderNotifications();
   renderFilms();
 }
+function isWatched(film){
+  return film.watched??(groupName(film.group_id)==="Посмотрели");
+}
 function renderFilms(){
   const q=$("#query").value.trim().toLocaleLowerCase("ru");
   const films=data?.films.filter(film=>(!group||film.group_id===group)&&[film.title,film.genre,film.year].some(value=>String(value??"").toLocaleLowerCase("ru").includes(q)))||[];
@@ -100,7 +103,7 @@ function renderFilms(){
     const name=groupName(film.group_id);
     const details=[film.year,film.genre].filter(Boolean).join(" · ");
     const image=film.image&&(/^[a-z]+\.jpg$/.test(film.image)||/^https:\/\//.test(film.image))?film.image:"";
-    return `<button class="card" data-action="film" data-id="${esc(film.id)}"><span class="poster"><span aria-hidden="true">${esc(film.title.slice(0,1).toUpperCase())}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}${name?`<span class="pill">${esc(name)}</span>`:""}${commentBadge(film)}</span><span class="card-body"><span class="card-title">${esc(film.title)}</span><span class="meta">${esc(details)||" "}</span><span class="scores">${data.members.map((member,i)=>{const score=film.ratings.find(rating=>rating.user_id===member.user_id)?.score;return `<span class="score" title="${esc(member.name)}" aria-label="${esc(member.name)}: ${score??"без оценки"}">${avatar(member,i)} ${score??"—"}</span>`;}).join("")}</span></span></button>`;
+    return `<button class="card" data-action="film" data-id="${esc(film.id)}"><span class="poster"><span aria-hidden="true">${esc(film.title.slice(0,1).toUpperCase())}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}${name?`<span class="pill">${esc(name)}</span>`:""}${commentBadge(film)}</span><span class="card-body"><span class="card-title">${esc(film.title)}</span><span class="meta">${esc(details)||" "}</span><span class="watch-label ${isWatched(film)?"watched":""}">${isWatched(film)?"Просмотрено":"Не просмотрено"}</span><span class="scores">${data.members.map((member,i)=>{const score=film.ratings.find(rating=>rating.user_id===member.user_id)?.score;return `<span class="score" title="${esc(member.name)}" aria-label="${esc(member.name)}: ${score??"без оценки"}">${avatar(member,i)} ${score??"—"}</span>`;}).join("")}</span></span></button>`;
   }).join("")||`<div class="empty">${!data?"Войдите, чтобы создать фильмотеку или присоединиться по приглашению.":q?"По вашему запросу ничего не нашлось.":"В этой подборке пока нет фильмов."}</div>`;
 }
 $("#films").addEventListener("error",event=>{if(event.target.tagName==="IMG")event.target.remove();},true);
@@ -137,47 +140,46 @@ function commentsMarkup(film){
   return [...film.comments].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p>${esc(item.body)}</p></article>`).join("")||'<p class="small">Комментариев пока нет.</p>';
 }
 function filmPlacement(film){
-  const shortcuts=[["Посмотрели","Просмотрено"],["Хотим посмотреть","Не просмотрено"]].map(([name,label])=>{
-    const target=data.groups.find(item=>item.name===name);
-    return target?`<button type="button" class="tab" data-collection="${esc(target.id)}" aria-pressed="${film.group_id===target.id}">${label}</button>`:"";
-  }).join("");
   return `<fieldset class="form film-placement">
     <legend>Просмотр и подборка</legend>
-    ${shortcuts?`<div class="actions">${shortcuts}</div>`:""}
+    <div class="actions" role="group" aria-label="Статус просмотра">
+      <button type="button" class="tab" data-watched="true" aria-pressed="${isWatched(film)}">Просмотрено</button>
+      <button type="button" class="tab" data-watched="false" aria-pressed="${!isWatched(film)}">Не просмотрено</button>
+    </div>
     <label>Подборка<select name="quick_group">${dropdownGroups(film.group_id)}</select></label>
     <p class="error" role="alert"></p>
   </fieldset>`;
 }
 function updatePlacement(placement,film){
-  const select=placement.querySelector("select");
-  select.value=film.group_id??"";
-  placement.querySelectorAll("[data-collection]").forEach(button=>{
-    button.setAttribute("aria-pressed",String(button.dataset.collection===film.group_id));
+  placement.querySelector("select").value=film.group_id??"";
+  placement.querySelectorAll("[data-watched]").forEach(button=>{
+    button.setAttribute("aria-pressed",String((button.dataset.watched==="true")===isWatched(film)));
   });
 }
-async function moveFilm(placement,destination){
+async function updateFilmPlacement(placement,changes){
   if(placement.disabled||!dialog.open||!data) return;
   const film=data.films.find(item=>item.id===activeFilm);
-  if(!film||film.group_id===destination) return;
+  if(!film||Object.entries(changes).every(([key,value])=>film[key]===value)) return;
   const spaceId=data.space.id;
   const errorSlot=placement.querySelector(".error");
   errorSlot.textContent="";
   placement.disabled=true;
   try{
-    await api.saveFilm(spaceId,{group_id:destination},film.id);
+    await api.saveFilm(spaceId,changes,film.id);
     // Invalidate any poll that started before the move completed.
     ++refreshVersion;
     if(data?.space.id!==spaceId) return;
     const updated=data.films.find(item=>item.id===film.id);
     if(!updated) return;
-    updated.group_id=destination;
+    Object.assign(updated,changes);
     if(placement.isConnected) updatePlacement(placement,updated);
     renderFilms();
-    if(!dialog.open) toast(destination?"Подборка обновлена":"Фильм убран из подборки");
+    if(!dialog.open) toast("Карточка обновлена");
   }catch(error){
     const current=data?.films.find(item=>item.id===film.id);
     if(current) updatePlacement(placement,current);
-    errorSlot.textContent=error.message;
+    errorSlot.textContent=Object.hasOwn(changes,"watched")&&/watched|permission denied for table films/.test(error.message)?
+      "Статус просмотра ещё не подключён в Supabase.":error.message;
   }finally{placement.disabled=false;}
 }
 function filmDetails(id){
@@ -317,11 +319,11 @@ document.addEventListener("click",async event=>{
   catch(error){toast(error.message);}
 });
 dialog.addEventListener("click",event=>{
-  const button=event.target.closest("[data-collection]");
-  if(button) moveFilm(button.closest("fieldset"),button.dataset.collection);
+  const button=event.target.closest("[data-watched]");
+  if(button) updateFilmPlacement(button.closest("fieldset"),{watched:button.dataset.watched==="true"});
 });
 dialog.addEventListener("change",event=>{
-  if(event.target.name==="quick_group") moveFilm(event.target.closest("fieldset"),event.target.value||null);
+  if(event.target.name==="quick_group") updateFilmPlacement(event.target.closest("fieldset"),{group_id:event.target.value||null});
 });
 dialog.addEventListener("close",()=>{activeFilm=null;});
 

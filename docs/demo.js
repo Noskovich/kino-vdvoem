@@ -15,7 +15,12 @@ const seed = {
     comments:index===0?[{user_id:"one",body:"Теперь хочу переслушать весь саундтрек.",created_at:"2026-01-14T19:00:00Z"}]:[]
   }))
 };
-function read() { return JSON.parse(localStorage.getItem("kino-demo-v1") || "null") || structuredClone(seed); }
+function read() {
+  const data=JSON.parse(localStorage.getItem("kino-demo-v1")||"null")||structuredClone(seed);
+  const watchedId=data.groups.find(item=>item.name==="Посмотрели")?.id;
+  for(const film of data.films) film.watched??=film.group_id===watchedId;
+  return data;
+}
 function write(change) {
   const data = read();
   change(data);
@@ -32,7 +37,7 @@ export const demo = {
   }),
   saveFilm:async(_,film,id)=>write(data=>{
     if(id) Object.assign(data.films.find(movie=>movie.id===id),film);
-    else data.films.unshift({...film,id:crypto.randomUUID(),ratings:[],comments:[]});
+    else data.films.unshift({watched:false,...film,id:crypto.randomUUID(),ratings:[],comments:[]});
   }),
   rate:async(_,id,user_id,score)=>write(data=>{
     const film=data.films.find(item=>item.id===id);

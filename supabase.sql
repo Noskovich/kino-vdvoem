@@ -24,6 +24,7 @@ create table public.films (
   id uuid primary key default gen_random_uuid(),
   space_id uuid not null references public.spaces(id) on delete cascade,
   group_id uuid,
+  watched boolean not null default false,
   title text not null check (char_length(btrim(title)) between 1 and 150),
   year integer check (year between 1888 and 2200),
   genre text not null default '' check (char_length(genre) <= 60),
@@ -116,7 +117,7 @@ revoke all on public.spaces, public.members, public.collections, public.films, p
 grant select on public.spaces, public.members, public.collections, public.films, public.ratings, public.comments to authenticated;
 grant insert on public.collections, public.films, public.ratings, public.comments to authenticated;
 grant delete on public.collections to authenticated;
-grant update (title, year, genre, image, group_id) on public.films to authenticated;
+grant update (title, year, genre, image, group_id, watched) on public.films to authenticated;
 grant update, delete on public.ratings to authenticated;
 revoke all on function public.is_cinema_member(uuid), public.create_cinema(text), public.join_cinema(text,text) from public, anon, authenticated;
 grant execute on function public.is_cinema_member(uuid), public.create_cinema(text), public.join_cinema(text,text) to authenticated;

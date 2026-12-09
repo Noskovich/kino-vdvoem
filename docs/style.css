@@ -188,3 +188,6 @@ textarea { resize: vertical; min-height: 76px }
 
 .collection-remove { color: #ffbeca }
 .collection-remove:hover { border-color: #ffbeca80 }
+
+.watch-label { display: inline-block; margin-top: 8px; padding: 3px 7px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); font-size: .73rem; font-weight: 750 }
+.watch-label.watched { border-color: #95fff063; background: #95fff01c; color: var(--accent) }
