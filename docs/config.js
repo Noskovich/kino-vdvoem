@@ -1,3 +1,3 @@
-// Укажите URL проекта Supabase и его публичный Publishable key или anon key.
-export const supabaseUrl = "";
-export const supabaseKey = "";
+// Публичные настройки подключения к Supabase.
+export const supabaseUrl = "https://ommisyfxidkpeqtazlek.supabase.co";
+export const supabaseKey = "sb_publishable_WiHTyRiVK5cigbX__bSxUA_HyQCFEwn";
