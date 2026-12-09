@@ -1,6 +1,6 @@
 import {supabaseUrl,supabaseKey} from "./config.js";
 import {demo} from "./demo.js";
-import {connect} from "./online.js";
+import {connect} from "./online.js?v=2";
 
 const $=selector=>document.querySelector(selector);
 const dialog=$("#dialog");
@@ -8,6 +8,11 @@ const online=Boolean(supabaseUrl&&supabaseKey);
 const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 const plural=(n,one,few,many)=>n%100>=11&&n%100<=14?many:n%10===1?one:n%10>=2&&n%10<=4?few:many;
 let api, user, data, group="", toastTimer, activeFilm=null;
+let refreshVersion=0, polling=false;
+const seenByAccount=new Map();
+const commentIcon='<svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z"/><path d="M7.5 9h9m-9 4h6"/></svg>';
+const bellIcon='<svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2.1 2.1 0 0 0 4 0"/></svg>';
+const date=new Intl.DateTimeFormat("ru",{dateStyle:"medium",timeStyle:"short"});
 const pendingInvite=new URLSearchParams(location.search).get("invite")||"";
 
 function notice(message=""){ $("#notice").textContent=message; }
@@ -24,6 +29,56 @@ function avatar(member,index){
 function dropdownGroups(id){
   return `<option value="">Без подборки</option>${data.groups.map(item=>`<option value="${esc(item.id)}" ${id===item.id?"selected":""}>${esc(item.name)}</option>`).join("")}`;
 }
+function seenKey(){
+  return `kino-seen-comments-v1:${data.space.id}:${user.id}`;
+}
+function seenComments(){
+  const key=seenKey();
+  if(!seenByAccount.has(key)){
+    let ids=[];
+    try{ids=JSON.parse(localStorage.getItem(key))||[];}catch{}
+    seenByAccount.set(key,new Set(ids));
+  }
+  return seenByAccount.get(key);
+}
+function commentEntries(film){
+  return film.comments.map((comment,index)=>({...comment,key:comment.id??`${film.id}:${index}:${comment.created_at}`}));
+}
+function unreadComments(film){
+  const seen=seenComments();
+  return commentEntries(film).filter(comment=>comment.user_id!==user.id&&!seen.has(comment.key));
+}
+function markRead(film){
+  const unread=unreadComments(film);
+  if(!unread.length) return;
+  const seen=seenComments();
+  unread.forEach(comment=>seen.add(comment.key));
+  try{localStorage.setItem(seenKey(),JSON.stringify([...seen]));}catch{}
+}
+function renderNotifications(){
+  const button=$("#notifications");
+  button.hidden=!data;
+  if(!data) return;
+  const count=data.films.reduce((sum,film)=>sum+unreadComments(film).length,0);
+  button.classList.toggle("has-unread",count>0);
+  button.setAttribute("aria-label",count?`Уведомления · новых комментариев: ${count}`:"Уведомления");
+  button.innerHTML=bellIcon+(count?`<span aria-hidden="true">${count>99?"99+":count}</span>`:"");
+  const list=$("#notification-list");
+  if(list) list.innerHTML=notificationItems();
+}
+function notificationItems(){
+  const incoming=data.films.flatMap(film=>unreadComments(film).map(comment=>({film,comment})));
+  incoming.sort((a,b)=>Date.parse(b.comment.created_at)-Date.parse(a.comment.created_at));
+  return incoming.map(({film,comment})=>`<button class="secondary notification-item" data-action="film" data-id="${esc(film.id)}"><strong>${esc(film.title)}</strong><span>${esc(memberName(comment.user_id))} · ${esc(date.format(new Date(comment.created_at)))}</span><span>${esc(comment.body)}</span></button>`).join("")||
+    '<p class="small">Новых комментариев пока нет.</p>';
+}
+function commentBadge(film){
+  const count=film.comments.length;
+  if(!count) return "";
+  const unread=unreadComments(film).length;
+  const label=`Комментарии: ${count}${unread?`, новых: ${unread}`:""}`;
+  return `<span class="comment-badge ${unread?"has-unread":""}" aria-label="${label}" title="${label}">${commentIcon}<span aria-hidden="true">${count}</span></span>`;
+}
 function render(){
   const member=data?.members.find(item=>item.user_id===user?.id);
   $("#account").innerHTML=member?`<button class="profile" data-action="profile">${avatar(member,data.members.indexOf(member))}${esc(member.name)} <span aria-hidden="true">⌄</span></button>`:
@@ -32,6 +87,7 @@ function render(){
   $("#groups").innerHTML=data?[[ "", "Все фильмы" ],...data.groups.map(item=>[item.id,item.name])].map(([id,name])=>
     `<button class="tab ${group===id?"active":""}" data-action="filter" data-id="${esc(id)}" aria-pressed="${group===id}">${esc(name)}</button>`).join("")+
     '<button class="tab" data-action="group">＋ Подборка</button>':"";
+  renderNotifications();
   renderFilms();
 }
 function renderFilms(){
@@ -42,7 +98,7 @@ function renderFilms(){
     const name=groupName(film.group_id);
     const details=[film.year,film.genre].filter(Boolean).join(" · ");
     const image=film.image&&(/^[a-z]+\.jpg$/.test(film.image)||/^https:\/\//.test(film.image))?film.image:"";
-    return `<button class="card" data-action="film" data-id="${esc(film.id)}"><span class="poster"><span aria-hidden="true">${esc(film.title.slice(0,1).toUpperCase())}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}${name?`<span class="pill">${esc(name)}</span>`:""}</span><span class="card-body"><span class="card-title">${esc(film.title)}</span><span class="meta">${esc(details)||" "}</span><span class="scores">${data.members.map((member,i)=>{const score=film.ratings.find(rating=>rating.user_id===member.user_id)?.score;return `<span class="score" title="${esc(member.name)}" aria-label="${esc(member.name)}: ${score??"без оценки"}">${avatar(member,i)} ${score??"—"}</span>`;}).join("")}</span></span></button>`;
+    return `<button class="card" data-action="film" data-id="${esc(film.id)}"><span class="poster"><span aria-hidden="true">${esc(film.title.slice(0,1).toUpperCase())}</span>${image?`<img src="${esc(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:""}${name?`<span class="pill">${esc(name)}</span>`:""}${commentBadge(film)}</span><span class="card-body"><span class="card-title">${esc(film.title)}</span><span class="meta">${esc(details)||" "}</span><span class="scores">${data.members.map((member,i)=>{const score=film.ratings.find(rating=>rating.user_id===member.user_id)?.score;return `<span class="score" title="${esc(member.name)}" aria-label="${esc(member.name)}: ${score??"без оценки"}">${avatar(member,i)} ${score??"—"}</span>`;}).join("")}</span></span></button>`;
   }).join("")||`<div class="empty">${!data?"Войдите, чтобы создать фильмотеку или присоединиться по приглашению.":q?"По вашему запросу ничего не нашлось.":"В этой подборке пока нет фильмов."}</div>`;
 }
 $("#films").addEventListener("error",event=>{if(event.target.tagName==="IMG")event.target.remove();},true);
@@ -68,17 +124,21 @@ function filmForm(film){
     field("Ссылка на постер","image",`maxlength="1500" placeholder="https://…" value="${esc(film?.image)}"`)+
     `<label>Подборка<select name="group_id">${dropdownGroups(film?.group_id??group)}</select></label>`,"Сохранить"));
 }
+function commentsMarkup(film){
+  return [...film.comments].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p>${esc(item.body)}</p></article>`).join("")||'<p class="small">Комментариев пока нет.</p>';
+}
 function filmDetails(id){
   const film=data?.films.find(item=>item.id===id);
   if(!film) return;
   const myScore=film.ratings.find(rating=>rating.user_id===user.id)?.score??0;
-  const date=new Intl.DateTimeFormat("ru",{dateStyle:"medium",timeStyle:"short"});
   const scores=data.members.map((item,i)=>`<span class="score">${avatar(item,i)} ${esc(item.name)} · ${film.ratings.find(rating=>rating.user_id===item.user_id)?.score??"—"}</span>`).join("");
-  const comments=[...film.comments].sort((a,b)=>a.created_at.localeCompare(b.created_at)).map(item=>`<article class="comment"><strong>${esc(memberName(item.user_id))}</strong> <time datetime="${esc(item.created_at)}">${esc(date.format(new Date(item.created_at)))}</time><p>${esc(item.body)}</p></article>`).join("");
   show(film.title,`<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button></div>
     <section class="dialog-section"><h3>Оценки</h3><div class="score-list">${scores}</div>${form("rate",`<input type="hidden" name="id" value="${esc(id)}"><label>Моя оценка<select name="score">${Array.from({length:11},(_,n)=>`<option value="${n}" ${n===myScore?"selected":""}>${n||"Без оценки"}</option>`).join("")}</select></label>`,"Сохранить оценку")}</section>
-    <section class="dialog-section"><h3>Комментарии</h3>${comments||'<p class="small">Комментариев пока нет.</p>'}<div class="comment-form">${form("comment",`<input type="hidden" name="id" value="${esc(id)}"><label>Ваш комментарий<textarea name="body" maxlength="1500" required placeholder="Поделитесь впечатлением"></textarea></label>`,"Отправить")}</div></section>`);
+    <section class="dialog-section"><h3>Комментарии</h3><div id="film-comments" aria-live="polite">${commentsMarkup(film)}</div><div class="comment-form">${form("comment",`<input type="hidden" name="id" value="${esc(id)}"><label>Ваш комментарий<textarea name="body" maxlength="1500" required placeholder="Поделитесь впечатлением"></textarea></label>`,"Отправить")}</div></section>`);
   activeFilm=id;
+  markRead(film);
+  renderNotifications();
+  renderFilms();
 }
 function profile(signUp=false){
   if(!online){
@@ -105,12 +165,39 @@ function profile(signUp=false){
   show("Участники",`<div class="score-list">${data.members.map((m,i)=>`<span class="score">${avatar(m,i)} ${esc(m.name)}</span>`).join("")}</div>${invite}<div class="dialog-section">${signOut}</div>`);
 }
 async function refresh(){
-  user=await api.user();
-  data=await api.load(user);
+  const version=++refreshVersion;
+  const currentUser=await api.user();
+  const library=await api.load(currentUser);
+  if(version!==refreshVersion) return;
+  user=currentUser;
+  data=library;
   render();
+}
+async function checkForComments(){
+  if(!user||!data||document.hidden||polling) return;
+  const version=refreshVersion;
+  polling=true;
+  try{
+    const library=await api.load(user);
+    if(version!==refreshVersion||document.hidden||!library||JSON.stringify(library)===JSON.stringify(data)) return;
+    const known=new Set(data.films.flatMap(film=>commentEntries(film).map(comment=>comment.key)));
+    data=library;
+    const openFilm=dialog.open&&data.films.find(film=>film.id===activeFilm);
+    if(openFilm){
+      const comments=$("#film-comments");
+      const markup=commentsMarkup(openFilm);
+      if(comments.innerHTML!==markup) comments.innerHTML=markup;
+      markRead(openFilm);
+    }
+    const arrived=data.films.flatMap(unreadComments).filter(comment=>!known.has(comment.key));
+    render();
+    if(arrived.length) toast(arrived.length===1?"Новый комментарий":`Новых комментариев: ${arrived.length}`);
+  }catch{ /* Keep the last successfully loaded library during a network interruption. */ }
+  finally{polling=false;}
 }
 const actions={
   profile:()=>profile(),
+  notifications:()=>show("Уведомления",`<div id="notification-list">${notificationItems()}</div>`),
   signup:()=>profile(true),
   close:()=>dialog.close(),
   add:()=>data?filmForm():profile(),
@@ -203,15 +290,16 @@ try{
   api=online?await connect(supabaseUrl,supabaseKey):demo;
   await refresh();
   if(online&&pendingInvite&&!data) profile();
-  if(online) setInterval(async()=>{
-    if(!user||!data||document.hidden) return;
-    try{
-      const changed=await api.load(user);
-      if(JSON.stringify(changed)===JSON.stringify(data)) return;
-      data=changed;
-      render();
-      if(activeFilm&&!dialog.contains(document.activeElement)) filmDetails(activeFilm);
-    }catch{ /* Keep the last successfully loaded library during a network interruption. */ }
-  },12000);
-  else window.addEventListener("storage",()=>refresh());
+  if(online){
+    setInterval(checkForComments,12000);
+    document.addEventListener("visibilitychange",checkForComments);
+  }else window.addEventListener("storage",event=>{
+    if(event.key==="kino-demo-v1") checkForComments();
+  });
+  window.addEventListener("storage",event=>{
+    if(!data||event.key!==seenKey()) return;
+    seenByAccount.delete(event.key);
+    renderNotifications();
+    renderFilms();
+  });
 }catch(error){notice(`Не удалось загрузить фильмотеку. ${error.message}`);}

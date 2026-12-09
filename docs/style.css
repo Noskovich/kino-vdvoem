@@ -18,3 +18,16 @@ dialog{border:1px solid var(--line);border-radius:23px;width:min(510px,calc(100%
 .section-top h2{text-shadow:0 2px 24px #d591ff42}
 .form select option{background:var(--paper);color:var(--ink)}
 @media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
+
+.header-actions{display:flex;align-items:center;gap:8px;min-width:0}
+.header-actions .profile{max-width:min(40vw,260px);overflow:hidden;white-space:nowrap}
+.activity-icon{display:block;width:17px;height:17px;flex:none}
+.notification-toggle{display:flex;align-items:center;gap:5px;border-radius:20px;padding:8px}
+.notification-toggle[hidden]{display:none}
+.notification-toggle span,.comment-badge{font-size:.75rem;font-weight:700;font-variant-numeric:tabular-nums}
+.comment-badge{position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:5px;padding:5px 8px;border:1px solid #ead3ff60;border-radius:18px;background:#1a102beb;color:var(--ink);font-family:"Golos Text",sans-serif}
+.notification-toggle.has-unread,.comment-badge.has-unread{background:#402552;color:#ffd9fd;border-color:#f8a7f9;box-shadow:0 0 13px #fa9ff464}
+#notification-list{display:grid;gap:8px}
+.notification-item{display:grid;gap:5px;width:100%;text-align:left;overflow-wrap:anywhere}
+.notification-item span{font-size:.82rem;color:var(--muted)}
+.notification-item span:last-child{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}

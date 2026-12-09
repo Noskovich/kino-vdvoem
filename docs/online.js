@@ -21,7 +21,7 @@ export async function connect(url,key) {
         client.from("spaces").select("*").eq("id",id).single(),
         client.from("collections").select("id,name").eq("space_id",id).order("created_at"),
         client.from("members").select("user_id,name").eq("space_id",id).order("created_at"),
-        client.from("films").select("*,ratings(user_id,score),comments(user_id,body,created_at)").eq("space_id",id).order("created_at",{ascending:false})
+        client.from("films").select("*,ratings(user_id,score),comments(id,user_id,body,created_at)").eq("space_id",id).order("created_at",{ascending:false})
       ]);
       return {space:unwrap(space),groups:unwrap(groups),members:unwrap(members),films:unwrap(films)};
     },
