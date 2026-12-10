@@ -63,7 +63,11 @@ Deno.serve(async (request) => {
     const image = [film.poster?.url, film.poster?.previewUrl].find(item =>
       typeof item === "string" && item.startsWith("https://") && item.length <= 1500
     );
+    const description = [film.description, film.shortDescription].find(item =>
+      typeof item === "string" && item.trim()
+    );
     return json({
+      description: description ? Array.from(description.trim()).slice(0, 4000).join("") : "",
       title: title.trim().slice(0, 150),
       year: Number.isInteger(film.year) && film.year >= 1888 && film.year <= 2200 ? film.year : null,
       genre: typeof film.genres?.[0]?.name === "string" ? film.genres[0].name.slice(0, 60) : "",

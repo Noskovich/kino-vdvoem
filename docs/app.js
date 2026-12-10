@@ -133,7 +133,7 @@ function field(label,name,attributes=""){
   return `<label>${label}<input name="${name}" ${attributes}></label>`;
 }
 function filmForm(film){
-  const importField=!film&&api.lookupFilm?`<fieldset class="form film-placement">
+  const importField=api.lookupFilm?`<fieldset class="form film-placement">
     <legend>Импорт с Кинопоиска</legend>
     ${field("Ссылка на Кинопоиск","kinopoisk_url",'type="text" inputmode="url" maxlength="400" placeholder="https://www.kinopoisk.ru/film/…"')}
     <div class="actions"><button type="button" class="secondary" data-action="lookup-film">Подставить данные</button></div>
@@ -145,8 +145,9 @@ function filmForm(film){
     field("Название","title",`required maxlength="150" value="${esc(film?.title)}"`)+
     field("Год","year",`type="number" min="1888" max="2200" value="${esc(film?.year)}"`)+
     field("Жанр","genre",`maxlength="60" value="${esc(film?.genre)}"`)+
+    `<label>Описание<textarea name="description" rows="4" maxlength="4000" placeholder="Кратко о фильме">${esc(film?.description)}</textarea></label>`+
     field("Ссылка на постер","image",`maxlength="1500" placeholder="https://…" value="${esc(film?.image)}"`)+
-    `<label>Подборка<select name="group_id">${dropdownGroups(film?.group_id??group)}</select></label>`,"Сохранить"));
+    `<label>Подборка<select name="group_id">${dropdownGroups(film?film.group_id:group)}</select></label>`,"Сохранить"));
 }
 function reactionButtons(comment){
   if(!data.reactionsEnabled) return "";
@@ -331,7 +332,8 @@ function filmDetails(id){
   if(!film) return;
   const myScore=film.ratings.find(rating=>rating.user_id===user.id)?.score??0;
   const scores=data.members.map((item,i)=>`<span class="score">${avatar(item,i)} ${esc(item.name)} · ${film.ratings.find(rating=>rating.user_id===item.user_id)?.score??"—"}</span>`).join("");
-  show(film.title,`${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button><button type="button" class="secondary danger" data-action="confirm-film-delete" aria-controls="film-delete" aria-expanded="false">Удалить фильм</button></div>
+  const synopsis=film.description?`<section class="film-synopsis"><h3>О фильме</h3><p>${esc(film.description)}</p></section>`:"";
+  show(film.title,`${synopsis}${filmPlacement(film)}<div class="actions"><button class="secondary" data-action="edit" data-id="${esc(id)}">Изменить фильм</button><button type="button" class="secondary danger" data-action="confirm-film-delete" aria-controls="film-delete" aria-expanded="false">Удалить фильм</button></div>
     <section class="dialog-section film-delete" id="film-delete" hidden aria-label="Подтверждение удаления">
       <p class="small">Фильм, оценки, комментарии и реакции будут удалены из общей фильмотеки. Восстановить их через сайт нельзя.</p>
       ${form("delete-film",`<input type="hidden" name="id" value="${esc(id)}">`,"Подтвердить удаление")}
@@ -430,15 +432,19 @@ const actions={
     try{
       const movie=await api.lookupFilm(id);
       if(!form.isConnected||!dialog.open||link.value!==initial.get("kinopoisk_url")) return;
-      for(const field of ["title","year","genre","image"]){
-        if(form.elements[field].value===initial.get(field)&&movie[field]) form.elements[field].value=movie[field];
+      const editing=Boolean(initial.get("id"));
+      for(const field of ["title","year","genre","image","description"]){
+        const original=initial.get(field);
+        if(form.elements[field].value===original&&(!editing||!original.trim())&&movie[field]){
+          form.elements[field].value=String(movie[field]).slice(0,form.elements[field].maxLength>0?form.elements[field].maxLength:undefined);
+        }
       }
       if(movie.image&&form.elements.image.value===movie.image){
         preview.onerror=()=>{preview.hidden=true;status.textContent="Данные загружены, но постер не открылся. Можно указать другую ссылку.";};
         preview.src=movie.image;
         preview.hidden=false;
       }
-      status.textContent=movie.image?"Проверьте данные и нажмите «Сохранить».":"Данные загружены. Постер можно добавить вручную.";
+      status.textContent=movie.description?"Проверьте данные и нажмите «Сохранить».":"Описание не пришло из Кинопоиска. Его можно вписать вручную.";
     }catch(error){status.textContent=error.message;}
     finally{
       if(status.textContent==="Загружаем данные…") status.textContent="";
@@ -514,7 +520,16 @@ const submit={
       try{url=new URL(image);}catch{throw new Error("Введите ссылку на постер, начинающуюся с https://.");}
       if(url.protocol!=="https:") throw new Error("Введите ссылку на постер, начинающуюся с https://.");
     }
-    await api.saveFilm(data.space.id,{title:required(fields,"title"),year:Number(value(fields,"year"))||null,genre:value(fields,"genre"),image,group_id:value(fields,"group_id")||null},id);
+    const description=value(fields,"description");
+    const film={title:required(fields,"title"),year:Number(value(fields,"year"))||null,genre:value(fields,"genre"),image,group_id:value(fields,"group_id")||null};
+    if(description!==(prior?.description??"")) film.description=description;
+    try{await api.saveFilm(data.space.id,film,id);}
+    catch(error){
+      if(Object.hasOwn(film,"description")&&/description|permission denied for table films/.test(error.message)){
+        throw new Error("Сохранение описания ещё не подключено в Supabase.");
+      }
+      throw error;
+    }
     return id?{film:id}:{message:"Фильм добавлен"};
   },
   group:async fields=>{

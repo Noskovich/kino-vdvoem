@@ -27,6 +27,7 @@ create table public.films (
   watched boolean not null default false,
   title text not null check (char_length(btrim(title)) between 1 and 150),
   year integer check (year between 1888 and 2200),
+  description text not null default '' check (char_length(description) <= 4000),
   genre text not null default '' check (char_length(genre) <= 60),
   image text not null default '' check (char_length(image) <= 1500 and (image = '' or image like 'https://%')),
   created_at timestamptz not null default now(),
@@ -117,7 +118,7 @@ revoke all on public.spaces, public.members, public.collections, public.films, p
 grant select on public.spaces, public.members, public.collections, public.films, public.ratings, public.comments to authenticated;
 grant insert on public.collections, public.films, public.ratings, public.comments to authenticated;
 grant delete on public.collections, public.films, public.comments to authenticated;
-grant update (title, year, genre, image, group_id, watched) on public.films to authenticated;
+grant update (title, year, genre, image, group_id, watched, description) on public.films to authenticated;
 grant update, delete on public.ratings to authenticated;
 revoke all on function public.is_cinema_member(uuid), public.create_cinema(text), public.join_cinema(text,text) from public, anon, authenticated;
 grant execute on function public.is_cinema_member(uuid), public.create_cinema(text), public.join_cinema(text,text) to authenticated;
